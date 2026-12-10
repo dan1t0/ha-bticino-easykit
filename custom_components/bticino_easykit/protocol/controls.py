@@ -11,16 +11,23 @@ the message (``200 OK``).
 from __future__ import annotations
 
 import asyncio
+from email.utils import formatdate
 import json
 import logging
 import secrets
-from email.utils import formatdate
 
 from .connection import SipConnection
-from .const import SIP_PORT, SIP_SERVER, SIP_USER_AGENT
+from .const import SIP_PORT, SIP_SERVER
 from .exceptions import BticinoSipError
 from .listener import SipAccount
-from .sip import build_authorization, build_request, parse_digest_challenge, random_branch, random_call_id, random_tag
+from .sip import (
+    build_authorization,
+    build_request,
+    parse_digest_challenge,
+    random_branch,
+    random_call_id,
+    random_tag,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -74,7 +81,14 @@ class SipControls:
         self._extra_ca_pem = extra_ca_pem
         self._lock = asyncio.Lock()
 
-    async def open_lock(self, lock_id: str, *, timeout: float = RESPONSE_TIMEOUT) -> None:
+    def update_certificates(self, cert_pem: str, key_pem: str) -> None:
+        """Use a new client certificate from the next command on."""
+        self._cert_pem = cert_pem
+        self._key_pem = key_pem
+
+    async def open_lock(
+        self, lock_id: str, *, timeout: float = RESPONSE_TIMEOUT
+    ) -> None:
         """Send the open command for a lock and wait for the gateway to accept it.
 
         One command runs at a time, so two openings can never interleave on the
@@ -147,12 +161,16 @@ class SipControls:
                     cseq += 1
                     continue
                 if response.status == 200:
-                    _LOGGER.debug("Door opening command accepted for lock %s", lock_id[:4])
+                    _LOGGER.debug(
+                        "Door opening command accepted for lock %s", lock_id[:4]
+                    )
                     return
                 raise BticinoSipError(
                     f"The gateway refused the door opening ({response.status})",
                     status=response.status,
                 )
-            raise BticinoSipError("The gateway did not accept the login for the command")
+            raise BticinoSipError(
+                "The gateway did not accept the login for the command"
+            )
         finally:
             await connection.close()

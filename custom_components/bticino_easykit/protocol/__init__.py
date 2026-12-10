@@ -32,14 +32,14 @@ from .exceptions import (
 )
 from .h264 import AccessUnit, H264Depacketizer
 from .listener import IncomingCall, SipAccount, SipListener, SipListenerCallbacks
-from .sip import SipStreamFramer, parse_sip_message, parse_sdp
+from .sip import SipStreamFramer, parse_sdp, parse_sip_message
 from .srtp import SrtpDecryptor, derive_session_keys
 from .video import VideoController, VideoStream, decode_keyframe
 
 __all__ = [
     "AccessUnit",
-    "BticinoApiError",
     "BticinoApiClient",
+    "BticinoApiError",
     "BticinoAuth",
     "BticinoAuthError",
     "BticinoConnectionError",

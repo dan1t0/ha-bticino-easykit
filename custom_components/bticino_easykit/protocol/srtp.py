@@ -162,7 +162,9 @@ class SrtpDecryptor:
         iv[12:14] = seq_x.to_bytes(2, "big")
 
         payload = _aes_ctr(
-            self._enc_key, bytes(iv), packet[header_length : header_length + payload_length]
+            self._enc_key,
+            bytes(iv),
+            packet[header_length : header_length + payload_length],
         )
         self.packets_ok += 1
         return packet[:header_length] + payload

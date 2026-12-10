@@ -63,12 +63,12 @@ def _set(*items: bytes) -> bytes:
 def _oid(dotted: str) -> bytes:
     parts = [int(part) for part in dotted.split(".")]
     body = bytearray([parts[0] * 40 + parts[1]])
-    for arc in parts[2:]:
-        chunk = bytearray([arc & 0x7F])
-        arc >>= 7
-        while arc:
-            chunk.insert(0, 0x80 | (arc & 0x7F))
-            arc >>= 7
+    for arc_value in parts[2:]:
+        chunk = bytearray([arc_value & 0x7F])
+        remaining = arc_value >> 7
+        while remaining:
+            chunk.insert(0, 0x80 | (remaining & 0x7F))
+            remaining >>= 7
         body += chunk
     return _tlv(0x06, bytes(body))
 
@@ -137,9 +137,7 @@ def build_csr_der(
     )
     # GeneralNames ::= SEQUENCE OF GeneralName; [6] is uniformResourceIdentifier.
     general_names = _sequence(_tlv(0x86, sip_uri.encode("ascii")))
-    extension = _sequence(
-        _oid(_OID_SUBJECT_ALT_NAME), _tlv(0x04, general_names)
-    )
+    extension = _sequence(_oid(_OID_SUBJECT_ALT_NAME), _tlv(0x04, general_names))
     # attributes [0] IMPLICIT SET OF Attribute
     attributes = _tlv(
         0xA0,
@@ -195,7 +193,11 @@ def certificate_pem(cert_base64: str) -> str:
     if "-----BEGIN CERTIFICATE-----" in cleaned:
         return cleaned
     lines = [cleaned[index : index + 64] for index in range(0, len(cleaned), 64)]
-    return "-----BEGIN CERTIFICATE-----\n" + "\n".join(lines) + "\n-----END CERTIFICATE-----"
+    return (
+        "-----BEGIN CERTIFICATE-----\n"
+        + "\n".join(lines)
+        + "\n-----END CERTIFICATE-----"
+    )
 
 
 def certificate_expiry(cert_pem: str) -> datetime:

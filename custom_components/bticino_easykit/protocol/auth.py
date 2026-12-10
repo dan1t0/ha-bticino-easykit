@@ -15,12 +15,12 @@ the token exchange and the token refresh.
 from __future__ import annotations
 
 import base64
+from collections.abc import Mapping
+from dataclasses import dataclass
 import json
 import re
 import secrets
 import time
-from collections.abc import Mapping
-from dataclasses import dataclass
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
@@ -52,7 +52,7 @@ class Token:
     access_token: str
     refresh_token: str
     expires_at: int  # POSIX timestamp, UTC
-    token_type: str = "Bearer"
+    token_type: str = "Bearer"  # noqa: S105
 
     @classmethod
     def from_response(
@@ -196,8 +196,13 @@ class BticinoAuth:
 
     async def exchange_code(self, code: str) -> Token:
         """Exchange the authorization code for a first token set."""
-        return await self._token_request({"grant_type": "authorization_code", "code": code,
-                                          "redirect_uri": B2C_REDIRECT_URI})
+        return await self._token_request(
+            {
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": B2C_REDIRECT_URI,
+            }
+        )
 
     async def refresh(self, refresh_token: str) -> Token:
         """Get a new access token with the refresh token."""
@@ -220,16 +225,24 @@ class BticinoAuth:
                 status = response.status
                 payload = await response.json(content_type=None)
         except TimeoutError as err:
-            raise BticinoTimeoutError("The BTicino login service did not answer") from err
+            raise BticinoTimeoutError(
+                "The BTicino login service did not answer"
+            ) from err
         except aiohttp.ClientError as err:
-            raise BticinoConnectionError(f"Cannot reach the BTicino login service: {err}") from err
+            raise BticinoConnectionError(
+                f"Cannot reach the BTicino login service: {err}"
+            ) from err
 
         if status != 200:
             error = payload.get("error") if isinstance(payload, dict) else None
-            raise BticinoAuthError(f"The token request was rejected (HTTP {status}, {error})")
+            raise BticinoAuthError(
+                f"The token request was rejected (HTTP {status}, {error})"
+            )
         if not isinstance(payload, dict):
             raise BticinoAuthError("The token response is not a JSON object")
-        return Token.from_response(payload, previous_refresh_token=previous_refresh_token)
+        return Token.from_response(
+            payload, previous_refresh_token=previous_refresh_token
+        )
 
 
 __all__ = [

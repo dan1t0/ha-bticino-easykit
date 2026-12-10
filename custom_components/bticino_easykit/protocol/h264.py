@@ -87,7 +87,9 @@ class H264Depacketizer:
                 units.append(unit)
         return units
 
-    def _handle(self, nal_type: int, nalu: bytes, timestamp: bytes) -> AccessUnit | None:
+    def _handle(
+        self, nal_type: int, nalu: bytes, timestamp: bytes
+    ) -> AccessUnit | None:
         """Store one NAL unit; return a completed access unit when there is one."""
         if len(nalu) > MAX_ACCESS_UNIT_BYTES:
             return None

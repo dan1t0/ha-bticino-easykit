@@ -17,11 +17,12 @@ callbacks of ``SipListenerCallbacks``.
 from __future__ import annotations
 
 import asyncio
-import logging
-import re
 from collections.abc import Awaitable, Callable, Sequence
+import contextlib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+import logging
+import re
 
 from .const import (
     SIP_DOMAIN,
@@ -203,6 +204,11 @@ class SipListener:
         """Return whether the SIP registration is active."""
         return self._registered
 
+    def update_certificates(self, cert_pem: str, key_pem: str) -> None:
+        """Use a new client certificate from the next connection on."""
+        self._cert_pem = cert_pem
+        self._key_pem = key_pem
+
     async def start(self) -> None:
         """Connect and keep the registration alive until ``stop``."""
         if self._task is None:
@@ -219,10 +225,8 @@ class SipListener:
         self._close_connection()
         for task in (self._register_task, self._keepalive_task, self._task):
             if task is not None:
-                try:
+                with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task
-                except (asyncio.CancelledError, Exception):  # noqa: BLE001
-                    pass
         self._register_task = self._keepalive_task = self._task = None
 
     # --- Connection loop -----------------------------------------------------
@@ -234,7 +238,7 @@ class SipListener:
                 await self._session()
             except asyncio.CancelledError:
                 raise
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 self.last_error = f"{type(err).__name__}: {err}"[:300]
                 _LOGGER.debug("SIP listener session ended: %s", err)
             was_registered, self._registered = self._registered, False
@@ -326,7 +330,7 @@ class SipListener:
             await self._register()
         except asyncio.CancelledError:
             raise
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             _LOGGER.debug("SIP re-registration failed, reconnecting: %s", err)
             self._registered = False
             self._close_connection()
@@ -489,14 +493,12 @@ class SipListener:
         writer, self._writer = self._writer, None
         self._calls.clear()
         if writer is not None:
-            try:
+            with contextlib.suppress(Exception):
                 writer.close()
-            except Exception:  # noqa: BLE001
-                pass
 
     async def _safe(self, awaitable: Awaitable[None]) -> None:
         """Run a callback; a failing callback must not take the listener down."""
         try:
             await awaitable
-        except Exception:  # noqa: BLE001
+        except Exception:
             _LOGGER.exception("Unexpected error in a SIP listener callback")

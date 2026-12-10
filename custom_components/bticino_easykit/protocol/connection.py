@@ -12,8 +12,9 @@ the first final response of the call.
 from __future__ import annotations
 
 import asyncio
-import logging
 from collections.abc import Awaitable, Callable
+import contextlib
+import logging
 
 from .const import SIP_PORT, SIP_SERVER, SIP_USER_AGENT
 from .exceptions import BticinoConnectionError, BticinoTimeoutError
@@ -108,7 +109,9 @@ class SipConnection:
             self.send(raw)
             return await asyncio.wait_for(waiter, timeout=timeout)
         except TimeoutError as err:
-            raise BticinoTimeoutError("The BTicino SIP service did not answer in time") from err
+            raise BticinoTimeoutError(
+                "The BTicino SIP service did not answer in time"
+            ) from err
         finally:
             self._waiter = None
             self._waiter_call_id = None
@@ -121,18 +124,16 @@ class SipConnection:
         if task is not None:
             task.cancel()
         if writer is not None:
-            try:
+            with contextlib.suppress(Exception):
                 writer.close()
-            except Exception:  # noqa: BLE001
-                pass
         if task is not None:
-            try:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
-            except (asyncio.CancelledError, Exception):  # noqa: BLE001
-                pass
         waiter, self._waiter = self._waiter, None
         if waiter is not None and not waiter.done():
-            waiter.set_exception(BticinoConnectionError("The SIP connection was closed"))
+            waiter.set_exception(
+                BticinoConnectionError("The SIP connection was closed")
+            )
 
     async def _read_loop(self) -> None:
         reader = self._reader
@@ -157,13 +158,19 @@ class SipConnection:
             self._closed = True
             waiter = self._waiter
             if waiter is not None and not waiter.done():
-                waiter.set_exception(BticinoConnectionError("The SIP connection was closed"))
+                waiter.set_exception(
+                    BticinoConnectionError("The SIP connection was closed")
+                )
 
     def _dispatch_response(self, message: SipMessage) -> None:
         waiter = self._waiter
         if waiter is None or waiter.done():
             return
-        if self._waiter_call_id and message.call_id and message.call_id != self._waiter_call_id:
+        if (
+            self._waiter_call_id
+            and message.call_id
+            and message.call_id != self._waiter_call_id
+        ):
             return
         if message.status is not None and message.status >= 200:
             waiter.set_result(message)
@@ -183,5 +190,5 @@ class SipConnection:
         if self._on_request is not None:
             try:
                 await self._on_request(message)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 _LOGGER.exception("Unexpected error handling a SIP request")

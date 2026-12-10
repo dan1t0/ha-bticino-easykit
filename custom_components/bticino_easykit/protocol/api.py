@@ -10,10 +10,9 @@ store.
 
 from __future__ import annotations
 
-import json
+from collections.abc import Awaitable, Callable
 import re
 import secrets
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 import aiohttp
@@ -103,14 +102,18 @@ class BticinoApiClient:
                     return None
                 body = await response.text()
         except TimeoutError as err:
-            raise BticinoTimeoutError(f"The BTicino service did not answer ({path})") from err
+            raise BticinoTimeoutError(
+                f"The BTicino service did not answer ({path})"
+            ) from err
         except aiohttp.ClientError as err:
             raise BticinoConnectionError(
                 f"Cannot reach the BTicino service ({path}): {err}"
             ) from err
 
         if status in (401, 403):
-            raise BticinoAuthError(f"The BTicino service rejected the login (HTTP {status})")
+            raise BticinoAuthError(
+                f"The BTicino service rejected the login (HTTP {status})"
+            )
         if status >= 400:
             # The body can echo account details, so only the status is reported.
             raise BticinoApiError(
@@ -121,7 +124,9 @@ class BticinoApiClient:
         try:
             return json.loads(body)
         except ValueError as err:
-            raise BticinoApiError(f"The BTicino service returned invalid JSON for {path}") from err
+            raise BticinoApiError(
+                f"The BTicino service returned invalid JSON for {path}"
+            ) from err
 
     async def _get(self, path: str) -> Any:
         return await self._request("GET", path)
@@ -141,7 +146,9 @@ class BticinoApiClient:
     async def async_get_plant(self, plant_id: str) -> dict[str, Any]:
         """Return the details of one plant."""
         return _unwrap(
-            await self._get(f"/servicecatalog/api/v3.0/plants/{check_id(plant_id, 'plant id')}")
+            await self._get(
+                f"/servicecatalog/api/v3.0/plants/{check_id(plant_id, 'plant id')}"
+            )
         )
 
     async def async_get_modules(self) -> list[dict[str, Any]]:
@@ -162,7 +169,8 @@ class BticinoApiClient:
         """Return the SIP accounts registered on a gateway."""
         return _as_list(
             await self._get(
-                f"/vde/sip/v1.0/devices/{check_id(gateway_id, 'gateway id')}/sipaccounts"
+                "/vde/sip/v1.0/devices/"
+                f"{check_id(gateway_id, 'gateway id')}/sipaccounts"
             )
         )
 

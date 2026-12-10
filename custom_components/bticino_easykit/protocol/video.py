@@ -26,22 +26,29 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import suppress
+from dataclasses import dataclass
 import fractions
+from importlib.util import find_spec
 import logging
 import queue
 import secrets
-import socket
 import threading
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass
 from typing import Any
 
 from .connection import SipConnection
 from .const import SIP_PORT, SIP_SERVER
-from .exceptions import BticinoError, BticinoSipError, BticinoTimeoutError, BticinoVideoError
+from .exceptions import (
+    BticinoError,
+    BticinoSipError,
+    BticinoTimeoutError,
+    BticinoVideoError,
+)
 from .h264 import MAX_ACCESS_UNIT_BYTES, AccessUnit, H264Depacketizer
-from .listener import SipAccount, IncomingCall
+from .listener import IncomingCall, SipAccount
+from .net import primary_local_ip
 from .sip import (
     SdpSession,
     SipMessage,
@@ -77,16 +84,6 @@ GREEN_FRAME_RATIO = 0.35
 UNIFORM_FRAME_DEVIATION = 4.0
 
 
-def _primary_local_ip() -> str:
-    """Return the IPv4 address the host uses to reach the Internet."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        try:
-            sock.connect(("8.8.8.8", 80))
-            return sock.getsockname()[0]
-        except OSError:
-            return "127.0.0.1"
-
-
 def _is_transient(error: Exception) -> bool:
     """Return whether dialling again may succeed (panel busy, bus settling)."""
     if isinstance(error, BticinoSipError):
@@ -107,9 +104,7 @@ def frame_is_valid(frame: Any) -> bool:
     out as a flat color. Both are detected on a small sample of pixels. Without
     NumPy the frame is accepted as it is.
     """
-    try:
-        import numpy as np
-    except ImportError:  # pragma: no cover - NumPy ships with the stream integration
+    if find_spec("numpy") is None:  # pragma: no cover - ships with "stream"
         return True
     pixels = frame.to_ndarray(format="rgb24")
     height, width = pixels.shape[:2]
@@ -124,7 +119,7 @@ def frame_is_valid(frame: Any) -> bool:
 def encode_frame(frame: Any) -> bytes | None:
     """Encode a decoded video frame to JPEG (blocking, run outside the loop)."""
     try:
-        import av
+        import av  # noqa: PLC0415
 
         if frame.format.name != "yuvj420p":
             frame = frame.reformat(format="yuvj420p")
@@ -135,7 +130,7 @@ def encode_frame(frame: Any) -> bytes | None:
         encoder.time_base = frame.time_base or fractions.Fraction(1, 25)
         data = b"".join(bytes(packet) for packet in encoder.encode(frame))
         data += b"".join(bytes(packet) for packet in encoder.encode(None))
-    except Exception as err:  # noqa: BLE001
+    except Exception as err:
         _LOGGER.debug("Cannot encode frame to JPEG: %s", err)
         return None
     return data or None
@@ -148,11 +143,11 @@ def decode_keyframe(unit: AccessUnit) -> bytes | None:
     decoded before it.
     """
     try:
-        import av
+        import av  # noqa: PLC0415
 
         codec = av.CodecContext.create("h264", "r")
         frames = list(codec.decode(av.Packet(unit.data))) + list(codec.decode(None))
-    except Exception as err:  # noqa: BLE001
+    except Exception as err:
         _LOGGER.debug("Cannot decode keyframe: %s", err)
         return None
     for frame in frames:
@@ -195,14 +190,10 @@ class _LiveDecoder:
         try:
             self._queue.put_nowait(unit)
         except queue.Full:
-            try:
+            with suppress(queue.Empty):
                 self._queue.get_nowait()
-            except queue.Empty:
-                pass
-            try:
+            with suppress(queue.Full):
                 self._queue.put_nowait(unit)
-            except queue.Full:
-                pass
 
     def stop(self) -> None:
         """Stop the thread."""
@@ -218,7 +209,7 @@ class _LiveDecoder:
 
     def _run(self) -> None:
         try:
-            import av
+            import av  # noqa: PLC0415
         except ImportError:
             self._post(self._on_error, "PyAV (av) is not installed")
             return
@@ -239,12 +230,14 @@ class _LiveDecoder:
                     for frame in codec.decode(packet):
                         if (jpeg := encode_frame(frame)) is not None:
                             self._post(self._on_frame, jpeg)
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 # Start over from the next keyframe.
                 codec = None
                 errors += 1
                 if errors == 20:
-                    self._post(self._on_error, f"video decoder error: {type(err).__name__}")
+                    self._post(
+                        self._on_error, f"video decoder error: {type(err).__name__}"
+                    )
 
 
 class _RtpProtocol(asyncio.DatagramProtocol):
@@ -256,7 +249,7 @@ class _RtpProtocol(asyncio.DatagramProtocol):
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
         """Process one datagram."""
-        self._owner._on_udp(data, addr)  # noqa: SLF001
+        self._owner._on_udp(data, addr)
 
     def error_received(self, exc: Exception | None) -> None:
         """Log and carry on."""
@@ -356,6 +349,7 @@ class VideoStream:
         self._subscriptions: set[_Subscription] = set()
         self._live_decoder: _LiveDecoder | None = None
         self._last_frame: bytes | None = None
+        self._last_frame_at: float | None = None
         self._frame_event = asyncio.Event()
         self.last_error: str | None = None
 
@@ -385,6 +379,23 @@ class VideoStream:
         return self._local_video_port
 
     @property
+    def local_ip(self) -> str:
+        """Return the local IP address announced in SDP."""
+        return self._local_ip
+
+    @property
+    def last_frame(self) -> bytes | None:
+        """Return the most recent JPEG frame of the live decode, if any."""
+        return self._last_frame
+
+    @property
+    def last_frame_age(self) -> float:
+        """Return how many seconds ago the last live frame arrived."""
+        if self._last_frame_at is None:
+            return float("inf")
+        return time.monotonic() - self._last_frame_at
+
+    @property
     def remote_endpoint(self) -> tuple[str | None, int]:
         """Return the (IP, port) of the media relay."""
         return self._remote_ip, self._remote_video_port
@@ -404,7 +415,8 @@ class VideoStream:
     def subscribe(self) -> _Subscription:
         """Register a viewer and make sure the live decoder runs."""
         subscription = _Subscription(
-            queue=asyncio.Queue(maxsize=2), on_close=lambda: self._unsubscribe(subscription)
+            queue=asyncio.Queue(maxsize=2),
+            on_close=lambda: self._unsubscribe(subscription),
         )
         self._subscriptions.add(subscription)
         if self._live_decoder is None:
@@ -454,7 +466,9 @@ class VideoStream:
                 try:
                     await asyncio.wait_for(self._idr_event.wait(), timeout=remaining)
                 except TimeoutError as err:
-                    raise BticinoVideoError("No valid image was received from the camera") from err
+                    raise BticinoVideoError(
+                        "No valid image was received from the camera"
+                    ) from err
             unit = self._last_idr
             seen = self._idr_sequence
             if unit is None:
@@ -480,6 +494,7 @@ class VideoStream:
 
     def _on_live_frame(self, jpeg: bytes) -> None:
         self._last_frame = jpeg
+        self._last_frame_at = time.monotonic()
         self._frame_event.set()
         for subscription in tuple(self._subscriptions):
             queue_ = subscription.queue
@@ -516,7 +531,7 @@ class VideoStream:
         self._allow_restart = allow_restart
         self._restarts = 0
         self._early_media = False
-        self._local_ip = await asyncio.to_thread(_primary_local_ip)
+        self._local_ip = await asyncio.to_thread(primary_local_ip)
         await self._bind_udp()
         await self._dial(max_attempts, retry_delay)
         self._set_active()
@@ -534,13 +549,16 @@ class VideoStream:
                 await self._connect()
                 await self._negotiate(self._camera_id)
                 return
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 last_error = err
                 self._drop_connection()
                 if attempt < max_attempts and _is_transient(err):
                     _LOGGER.debug(
                         "Entrance panel busy (%s), retrying in %s s (%s/%s)",
-                        err, retry_delay, attempt + 1, max_attempts,
+                        err,
+                        retry_delay,
+                        attempt + 1,
+                        max_attempts,
                     )
                     await asyncio.sleep(retry_delay)
                     continue
@@ -554,7 +572,9 @@ class VideoStream:
             return
         self._restarting = True
         self._restarts += 1
-        _LOGGER.debug("Renewing the video call (%s), restart %s", reason, self._restarts)
+        _LOGGER.debug(
+            "Renewing the video call (%s), restart %s", reason, self._restarts
+        )
         self._cancel_media_tasks()
         self._drop_connection()
         last_error: Exception | None = None
@@ -576,7 +596,7 @@ class VideoStream:
                 self._restarting = False
                 self._start_media_keepalive()
                 return
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 last_error = err
                 self._drop_connection()
         self._restarting = False
@@ -634,7 +654,8 @@ class VideoStream:
 
         if response.status != 200:
             raise BticinoSipError(
-                f"The video call was refused ({response.status} {response.reason or ''})",
+                f"The video call was refused ({response.status} "
+                f"{response.reason or ''})",
                 status=response.status,
             )
         self._handle_answer(response)
@@ -651,7 +672,10 @@ class VideoStream:
         offer = self._build_offer(camera_id, camera_sliding=camera_sliding)
         try:
             response = await self._send_invite(
-                offer, self._authorization("INVITE", request_uri), request_uri, timeout=5.0
+                offer,
+                self._authorization("INVITE", request_uri),
+                request_uri,
+                timeout=5.0,
             )
             if response.status in (401, 407):
                 self._last_auth_header = (
@@ -668,7 +692,10 @@ class VideoStream:
                 )
                 self._cseq += 1
                 response = await self._send_invite(
-                    offer, self._authorization("INVITE", request_uri), request_uri, timeout=5.0
+                    offer,
+                    self._authorization("INVITE", request_uri),
+                    request_uri,
+                    timeout=5.0,
                 )
             if response.status == 200:
                 self._handle_answer(response)
@@ -697,7 +724,11 @@ class VideoStream:
                 f"branch={self._last_branch};rport",
             ),
             ("From", f"<sip:{self._account.username}@{domain}>;tag={self._from_tag}"),
-            ("To", f"<sip:diy@{domain}>" + (f";tag={self._to_tag}" if self._to_tag else "")),
+            (
+                "To",
+                f"<sip:diy@{domain}>"
+                + (f";tag={self._to_tag}" if self._to_tag else ""),
+            ),
             ("Call-ID", self._call_id),
             ("CSeq", f"{self._cseq} INVITE"),
             (
@@ -740,7 +771,7 @@ class VideoStream:
         if target_uri is None:
             target_uri = self._remote_target_uri or f"sip:diy@{domain}"
         if to_header is None:
-            to_header = "<sip:diy@{}>".format(domain) + (
+            to_header = f"<sip:diy@{domain}>" + (
                 f";tag={self._to_tag}" if self._to_tag else ""
             )
         headers: list[tuple[str, str]] = [
@@ -810,7 +841,8 @@ class VideoStream:
         key = self._client_inline_key
         lines = [
             "v=0",
-            f"o={self._account.username} 558 {self._session_version} IN IP4 {self._local_ip}",
+            f"o={self._account.username} 558 {self._session_version} "
+            f"IN IP4 {self._local_ip}",
             "s=Talk",
             f"c=IN IP4 {self._local_ip}",
             "t=0 0",
@@ -866,14 +898,16 @@ class VideoStream:
         remote_ip = connection_address(media.connection) or connection_address(
             offer.connection
         )
-        crypto = next((c for c in media.crypto() if c["suite"] in AUTH_TAG_LENGTH), None)
+        crypto = next(
+            (c for c in media.crypto() if c["suite"] in AUTH_TAG_LENGTH), None
+        )
         if not remote_ip or not media.port or crypto is None:
             raise BticinoVideoError("The incoming call has no usable video offer")
 
         self._early_media = True
         self._allow_restart = False
         self._camera_id = None
-        self._local_ip = await asyncio.to_thread(_primary_local_ip)
+        self._local_ip = await asyncio.to_thread(primary_local_ip)
         await self._bind_udp()
         self._remote_ip = remote_ip
         self._remote_video_port = media.port
@@ -909,8 +943,10 @@ class VideoStream:
 
     async def _bind_udp(self) -> None:
         loop = asyncio.get_running_loop()
+        # Every interface: the cloud relay chooses where it sends the media.
         self._transport, _ = await loop.create_datagram_endpoint(
-            lambda: _RtpProtocol(self), local_addr=("0.0.0.0", 0)
+            lambda: _RtpProtocol(self),
+            local_addr=("0.0.0.0", 0),  # noqa: S104
         )
         self._local_video_port = self._transport.get_extra_info("sockname")[1]
 
@@ -968,9 +1004,7 @@ class VideoStream:
                 bytes([0x80, 0x60, 0x00, 0x01, 0, 0, 0, 0, 0x12, 0x34, 0x56, 0x78]),
                 (self._remote_ip, self._remote_video_port),
             )
-            pli = bytes(
-                [0x81, 0xCE, 0x00, 0x02, 0x12, 0x34, 0x56, 0x78, 0, 0, 0, 0]
-            )
+            pli = bytes([0x81, 0xCE, 0x00, 0x02, 0x12, 0x34, 0x56, 0x78, 0, 0, 0, 0])
             transport.sendto(pli, (self._remote_ip, self._remote_video_port))
             transport.sendto(pli, (self._remote_ip, self._remote_video_port + 1))
         except OSError:
@@ -1048,7 +1082,11 @@ class VideoStream:
                 f"branch={random_branch()};rport",
             ),
             ("From", f"<sip:{self._account.username}@{domain}>;tag={self._from_tag}"),
-            ("To", f"<sip:diy@{domain}>" + (f";tag={self._to_tag}" if self._to_tag else "")),
+            (
+                "To",
+                f"<sip:diy@{domain}>"
+                + (f";tag={self._to_tag}" if self._to_tag else ""),
+            ),
             ("Call-ID", self._call_id),
             ("CSeq", f"{self._cseq} BYE"),
             ("Max-Forwards", "70"),
@@ -1056,10 +1094,13 @@ class VideoStream:
         ]
         if self._route_set:
             headers.append(("Route", ", ".join(self._route_set)))
-        try:
-            connection.send(build_request("BYE", self._remote_target_uri or f"sip:diy@{domain}", headers))
-        except Exception:  # noqa: BLE001
-            pass
+        # Best effort: the call is over for us anyway.
+        with suppress(Exception):
+            connection.send(
+                build_request(
+                    "BYE", self._remote_target_uri or f"sip:diy@{domain}", headers
+                )
+            )
 
     def _drop_connection(self) -> None:
         connection, self._connection = self._connection, None
@@ -1129,6 +1170,11 @@ class VideoController:
     def stream(self) -> VideoStream | None:
         """Return the active video stream, if any."""
         return self._stream
+
+    def update_certificates(self, cert_pem: str, key_pem: str) -> None:
+        """Use a new client certificate from the next video call on."""
+        self._cert_pem = cert_pem
+        self._key_pem = key_pem
 
     @property
     def preview_active(self) -> bool:
@@ -1204,7 +1250,7 @@ class VideoController:
                     camera_index=self.camera_index,
                     max_attempts=attempts,
                 )
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 self.last_error = f"{type(err).__name__}: {err}"[:200]
                 await stream.stop()
                 if self._stream is stream:
@@ -1263,7 +1309,9 @@ class VideoController:
 
     # --- Ring preview ---------------------------------------------------------
 
-    async def start_preview(self, call: IncomingCall, *, contact: str, user_agent: str) -> bool:
+    async def start_preview(
+        self, call: IncomingCall, *, username: str, user_agent: str
+    ) -> bool:
         """Answer a ringing call with early video (183 Session Progress).
 
         Like the add-on: the call is not accepted, the indoor monitor keeps
@@ -1284,12 +1332,12 @@ class VideoController:
                 "Session Progress",
                 body=answer.encode("utf-8"),
                 extra_headers=[
-                    ("Contact", contact),
+                    ("Contact", f"<sip:{username}@{stream.local_ip};transport=tls>"),
                     ("Content-Type", "application/sdp"),
                     ("User-Agent", user_agent),
                 ],
             )
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             _LOGGER.debug("Video preview not started: %s", err)
             await stream.stop()
             if self._stream is stream:
@@ -1306,7 +1354,9 @@ class VideoController:
 
     # --- Snapshots ------------------------------------------------------------
 
-    async def async_snapshot(self, *, timeout: float = 20.0, prefer_live: bool = False) -> bytes:
+    async def async_snapshot(
+        self, *, timeout: float = 20.0, prefer_live: bool = False
+    ) -> bytes:
         """Take a snapshot of the entrance panel.
 
         While a stream is active for the panel the picture comes from it.

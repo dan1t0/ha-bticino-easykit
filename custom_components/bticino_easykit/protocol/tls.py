@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import logging
 import os
+from pathlib import Path
 import ssl
 import tempfile
-from pathlib import Path
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,10 +44,7 @@ M5QzJyDROtUJA2CZTgoJpSwhVXh7ayVnb8ih5AH/
 
 def is_valid_certificate_pem(pem: str) -> bool:
     """Return whether the text contains at least one PEM certificate."""
-    return (
-        "-----BEGIN CERTIFICATE-----" in pem
-        and "-----END CERTIFICATE-----" in pem
-    )
+    return "-----BEGIN CERTIFICATE-----" in pem and "-----END CERTIFICATE-----" in pem
 
 
 def create_sip_ssl_context(

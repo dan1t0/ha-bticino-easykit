@@ -1,0 +1,5 @@
+# Same version as the Home Assistant release the integration is tested against.
+pytest-homeassistant==2026.12.2
+# PyAV and NumPy: what Home Assistant installs for its "stream" integration.
+av==19.0.2
+numpy==2.3.2

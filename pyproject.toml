@@ -1,0 +1,57 @@
+[project]
+name = "ha-bticino-easykit"
+version = "0.1.0"
+description = "BTicino EASYKIT (Door Entry EASYKIT) integration for Home Assistant"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = []
+
+[tool.pytest.ini_options]
+# Same settings as the Home Assistant test suite (see contributors.home-assistant.io,
+# "Test a custom integration").
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-p no:respx"
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 88
+extend-exclude = ["addon-reference"]
+
+[tool.ruff.lint]
+select = [
+    "ASYNC",  # async code smells
+    "B",      # bugbear
+    "E",      # pycodestyle errors
+    "F",      # pyflakes
+    "I",      # import sorting
+    "PERF",   # performance
+    "PGH",    # pygrep hooks
+    "PIE",    # misc. lints
+    "PL",     # pylint
+    "RUF",    # ruff-specific
+    "S",      # bandit (security)
+    "SIM",    # simplify
+    "UP",     # pyupgrade
+    "W",      # pycodestyle warnings
+]
+ignore = [
+    "PLR0911", # too many return statements
+    "PLR0912", # too many branches
+    "PLR0913", # too many arguments
+    "PLR0915", # too many statements
+    "PLR2004", # magic values
+    "ASYNC109", # the protocol layer uses explicit deadlines for media
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S106", "PLR0915", "SLF001"]
+"custom_components/bticino_easykit/login.py" = ["S310"] # the URL is built from a constant
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+combine-as-imports = true

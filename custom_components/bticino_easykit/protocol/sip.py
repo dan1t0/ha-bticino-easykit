@@ -12,11 +12,11 @@ so that several ``Via`` lines survive.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 import hashlib
 import re
 import secrets
-from collections.abc import Sequence
-from dataclasses import dataclass, field
 
 from .const import SIP_USER_AGENT
 
@@ -143,7 +143,9 @@ def _sanitize_header(value: str) -> str:
     return value.replace("\r", "").replace("\n", "").strip()
 
 
-def _serialize(first_line: str, headers: Sequence[tuple[str, str]], body: bytes) -> bytes:
+def _serialize(
+    first_line: str, headers: Sequence[tuple[str, str]], body: bytes
+) -> bytes:
     lines = [first_line]
     has_length = False
     for name, value in headers:
@@ -176,7 +178,9 @@ def build_response(
     user_agent: str = SIP_USER_AGENT,
 ) -> bytes:
     """Serialize a response to a request, echoing the dialog headers."""
-    headers: list[tuple[str, str]] = [("Via", via) for via in request.headers_all("via")]
+    headers: list[tuple[str, str]] = [
+        ("Via", via) for via in request.headers_all("via")
+    ]
     if (from_header := request.header("from")) is not None:
         headers.append(("From", from_header))
     if (to_header := request.header("to")) is not None:
@@ -271,9 +275,7 @@ def parse_digest_challenge(value: str) -> dict[str, str]:
         return {}
     params: dict[str, str] = {}
     for match in _DIGEST_PARAM_RE.finditer(rest):
-        params[match[1].lower()] = (
-            match[2] if match[2] is not None else match[3]
-        )
+        params[match[1].lower()] = match[2] if match[2] is not None else match[3]
     return params
 
 
