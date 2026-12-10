@@ -1,3 +1,12 @@
+> [!IMPORTANT]
+> **Archived reference copy (add-on v1.1.1).** This folder keeps the original Home Assistant
+> OS add-on by [Gapman1980](https://github.com/Gapman1980/ha-bticino-easykit) exactly as it
+> was upstream, as the functional reference for the native integration that now lives in
+> [`custom_components/bticino_easykit/`](../custom_components/bticino_easykit/).
+> It is **not maintained here** and it is not what this repository installs. The add-on
+> badges and links below only work on Home Assistant OS / Supervised. See
+> [docs/UPSTREAM.md](../docs/UPSTREAM.md).
+
 # BTicino EASY KIT → Home Assistant
 
 ![BTicino EASY KIT for Home Assistant](docs/images/copertina.png)
