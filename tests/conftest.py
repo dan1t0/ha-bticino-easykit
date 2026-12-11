@@ -12,6 +12,7 @@ import asyncio
 import base64
 from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 import hashlib
 import hmac
@@ -193,6 +194,49 @@ def plant_modules() -> list[dict[str, Any]]:
 def mock_config_entry_data() -> dict[str, Any]:
     """Return fresh entry data."""
     return make_entry_data()
+
+
+# --- Timers of the hub -----------------------------------------------------------
+
+
+@dataclass
+class Timers:
+    """The timers the hub planned, captured instead of waited for.
+
+    Home Assistant's time travel fires every timer of the event loop, which
+    also hits the SIP connection itself; the hub's own timers are checked here.
+    """
+
+    delays: list[tuple[float, object]] = field(default_factory=list)
+    points: list[tuple[datetime, object]] = field(default_factory=list)
+
+    def planned(self, action: object) -> list[float]:
+        """The delays planned for an action of the hub."""
+        return [planned for planned, act in self.delays if act == action]
+
+
+@pytest.fixture
+def timers(monkeypatch) -> Timers:
+    """Capture the timers of the hub."""
+    captured = Timers()
+
+    def fake_call_later(hass, delay, action):
+        captured.delays.append((delay, action))
+        return lambda: None
+
+    def fake_track_point(hass, action, when):
+        captured.points.append((when, action))
+        return lambda: None
+
+    monkeypatch.setattr(
+        "custom_components.bticino_easykit.coordinator.async_call_later",
+        fake_call_later,
+    )
+    monkeypatch.setattr(
+        "custom_components.bticino_easykit.coordinator.async_track_point_in_utc_time",
+        fake_track_point,
+    )
+    return captured
 
 
 # --- Fake SIP over TLS server ---------------------------------------------------
@@ -479,6 +523,17 @@ async def _stop_created_clients() -> AsyncIterator[None]:
 def hass_config_dir(hass_tmp_config_dir: str) -> str:
     """Use a temporary configuration folder: nothing is written in the repository."""
     return hass_tmp_config_dir
+
+
+@pytest.fixture(autouse=True)
+def _no_reverse_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A request that fails to sign in makes Home Assistant look up the name of
+    the address that sent it. The machine that runs the tests may have no name
+    server: the lookup would block a worker until it gives up."""
+    monkeypatch.setattr(
+        "homeassistant.components.http.ban.gethostbyaddr",
+        lambda address: (address, [], [address]),
+    )
 
 
 @pytest.fixture(autouse=True)

@@ -3,6 +3,8 @@ node_modules/
 .env*
 *.pem
 *.key
+# The throwaway key the CSR test compares with (tests/fixtures/README.md).
+!tests/fixtures/*.pem
 tokens.json
 sip_account.json
 certs.json

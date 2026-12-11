@@ -259,6 +259,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
             hass, STORAGE_VERSION, f"{DOMAIN}_history_{entry.entry_id}"
         )
         self._save_handle: asyncio.Task[None] | None = None
+        self._closed = False
         self._issue_id = f"cannot_connect_{entry.entry_id}"
         # Timer handles
         self._ring_off_cancel: Callable[[], None] | None = None
@@ -398,6 +399,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_close(self) -> None:
         """Disconnect and cancel everything."""
+        self._closed = True
         self._state_listeners.clear()
         for handle in (
             self._ring_off_cancel,
@@ -444,11 +446,16 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
 
     def _async_schedule_save(self) -> None:
         """Write the history shortly after it changed, so bursts cost one write."""
+        if self._closed:
+            return  # the history was written by async_close, or deleted with the entry
         self._cancel(self._save_cancel)
         self._save_cancel = async_call_later(self.hass, 0.5, self._async_save)
 
     async def _async_save(self, _now: datetime) -> None:
+        self._cancel(self._save_cancel)
         self._save_cancel = None
+        if self._closed:
+            return
         self._save_handle = self.hass.async_create_task(
             self._store.async_save(self._stored_data())
         )
@@ -516,6 +523,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def _async_refresh_token_later(self, _now: datetime) -> None:
+        self._cancel(self._token_refresh_cancel)
         self._token_refresh_cancel = None
         self.hass.async_create_task(self._async_scheduled_refresh(), eager_start=True)
 
@@ -537,6 +545,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def _async_certificate_due(self, _now: datetime) -> None:
+        self._cancel(self._cert_renew_cancel)
         self._cert_renew_cancel = None
         self.hass.async_create_task(self._async_scheduled_renewal(), eager_start=True)
 
@@ -634,6 +643,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def _async_create_connectivity_issue(self, _now: datetime) -> None:
+        self._cancel(self._connectivity_issue_cancel)
         self._connectivity_issue_cancel = None
         if self.connected:
             return
@@ -746,6 +756,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def _async_ring_off(self, _now: datetime) -> None:
+        self._cancel(self._ring_off_cancel)
         self._ring_off_cancel = None
         self._async_set_ringing(False)
         self._async_photo_after_call()
@@ -798,6 +809,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def _async_ring_photo_later(self, _now: datetime) -> None:
+        self._cancel(self._photo_delay_cancel)
         self._photo_delay_cancel = None
         self._photo_task = self.hass.async_create_task(
             self._async_ring_photo(), eager_start=True
@@ -835,6 +847,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def _async_preview_photo_later(self, _now: datetime) -> None:
+        self._cancel(self._preview_photo_cancel)
         self._preview_photo_cancel = None
         self._preview_photo_task = self.hass.async_create_task(
             self._async_preview_photo(), eager_start=True

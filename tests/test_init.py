@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 import json
 
@@ -191,46 +190,6 @@ async def test_removal_deletes_the_history(
     assert key not in hass_storage
     assert hass.config_entries.async_entries(DOMAIN) == []
     assert not list(hass.states.async_all())
-
-
-@dataclass
-class Timers:
-    """The timers the hub planned, captured instead of waited for.
-
-    Home Assistant's time travel fires every timer of the event loop, which
-    also hits the SIP connection itself; the hub's own timers are checked here.
-    """
-
-    delays: list[tuple[float, object]] = field(default_factory=list)
-    points: list[tuple[datetime, object]] = field(default_factory=list)
-
-    def planned(self, action: object) -> list[float]:
-        """The delays planned for an action of the hub."""
-        return [planned for planned, act in self.delays if act == action]
-
-
-@pytest.fixture
-def timers(monkeypatch) -> Timers:
-    """Capture the timers of the hub."""
-    captured = Timers()
-
-    def fake_call_later(hass, delay, action):
-        captured.delays.append((delay, action))
-        return lambda: None
-
-    def fake_track_point(hass, action, when):
-        captured.points.append((when, action))
-        return lambda: None
-
-    monkeypatch.setattr(
-        "custom_components.bticino_easykit.coordinator.async_call_later",
-        fake_call_later,
-    )
-    monkeypatch.setattr(
-        "custom_components.bticino_easykit.coordinator.async_track_point_in_utc_time",
-        fake_track_point,
-    )
-    return captured
 
 
 def _expiring_token(seconds: int = 70) -> dict:

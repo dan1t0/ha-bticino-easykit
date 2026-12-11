@@ -65,7 +65,11 @@ CAMERAS = (
 
 
 class BticinoCamera(BticinoEntityBase, Camera):
-    """One camera of the door entry."""
+    """A camera whose image is a photo kept by the hub.
+
+    Showing it, also where a dashboard asks for a "stream" (Home Assistant then
+    repeats the still image), never calls the entrance panel.
+    """
 
     entity_description: BticinoCameraDescription
 
@@ -80,10 +84,14 @@ class BticinoCamera(BticinoEntityBase, Camera):
         """Return the still image. Fetching it never starts a video call."""
         return self.entity_description.image_fn(self.hub)
 
+
+class BticinoLiveCamera(BticinoCamera):
+    """The live video, served as Motion JPEG while somebody watches."""
+
     @property
     def is_streaming(self) -> bool:
         """Return whether the live video is being sent right now."""
-        return self.entity_description.key == "live" and self.hub.video.is_watching()
+        return self.hub.video.is_watching()
 
     async def _async_pump(self, queue: asyncio.Queue[bytes | None]) -> None:
         """Move the frames of the live stream into a queue for one viewer."""
@@ -114,11 +122,16 @@ class BticinoCamera(BticinoEntityBase, Camera):
         await response.prepare(request)
         queue: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=2)
         pump = asyncio.create_task(self._async_pump(queue))
+        streaming = False
         try:
             if (first := self.hub.last_photo) is not None:
                 await response.write(_part(first))
             while (jpeg := await queue.get()) is not None:
                 await response.write(_part(jpeg))
+                if not streaming:
+                    # The video runs: the state of the camera becomes "streaming".
+                    streaming = True
+                    self.async_write_ha_state()
         except (ConnectionResetError, asyncio.CancelledError):
             pass
         finally:
@@ -154,5 +167,9 @@ async def async_setup_entry(
     hub = entry.runtime_data
     # Without a camera module on the plant there is no video and no photo.
     async_add_entities(
-        BticinoCamera(hub, camera) for camera in CAMERAS if hub.camera_id is not None
+        BticinoLiveCamera(hub, camera)
+        if camera.key == "live"
+        else BticinoCamera(hub, camera)
+        for camera in CAMERAS
+        if hub.camera_id is not None
     )
