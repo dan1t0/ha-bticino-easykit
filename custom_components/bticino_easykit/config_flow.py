@@ -274,7 +274,8 @@ class BticinoConfigFlow(ConfigFlow, domain=DOMAIN):
                 port = DEFAULT_LOGIN_PORT
 
         login = self._login
-        if login is None or login.port != port:
+        restarted = login is None or login.port != port
+        if restarted:
             await self._async_stop_login()
             try:
                 login = self._login = await GuidedLoginManager.async_get(
@@ -284,7 +285,9 @@ class BticinoConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "port_in_use"
                 login = None
 
-        if login is not None and user_input is not None:
+        # After a page was just started (first display, or the user changed the
+        # port) there is nothing to collect yet: the form is shown with its link.
+        if login is not None and user_input is not None and not restarted:
             failed: str | None
             if login.error:
                 failed = "login_rejected"

@@ -488,8 +488,15 @@ def _loopback_only(monkeypatch: pytest.MonkeyPatch) -> None:
             lambda: "127.0.0.1",
         )
     monkeypatch.setattr(
-        "custom_components.bticino_easykit.login.primary_local_ip", lambda: "127.0.0.1"
+        "custom_components.bticino_easykit.login.primary_local_ip",
+        lambda: "127.0.0.1",
+        # Unless a test points them at its fake server, the SIP endpoints are a
+        # closed port of the loopback interface: nothing can reach BTicino.
     )
+    monkeypatch.setattr(
+        "custom_components.bticino_easykit.protocol.const.SIP_SERVER", "127.0.0.1"
+    )
+    monkeypatch.setattr("custom_components.bticino_easykit.protocol.const.SIP_PORT", 1)
 
 
 @pytest.fixture(name="sip_server")
