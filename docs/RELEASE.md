@@ -9,7 +9,7 @@ repository folder. Nothing on this page has been done yet: the release is
 - The code: branch `feature/native-ha-integration`, pushed to GitHub.
 - `main` on GitHub is still the add-on (upstream).
 - The tests, hassfest and the HACS action pass on that branch (see
-  [TEST_REPORT.md](docs/TEST_REPORT.md)); the only failing check is the licence,
+  [TEST_REPORT.md](TEST_REPORT.md)); the only failing check is the licence,
   which GitHub reads from `main`.
 
 ## 1. Merge the branch into main
@@ -41,7 +41,7 @@ git push origin v0.1.0
 
 Then on GitHub: *Releases > Draft a new release > choose the tag > **mark it as
 a pre-release*** — the integration has not run on a real door entry system yet
-([TEST_REPORT.md](docs/TEST_REPORT.md)).
+([TEST_REPORT.md](TEST_REPORT.md)).
 
 The release notes should say, in short:
 
