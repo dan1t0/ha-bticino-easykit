@@ -3,6 +3,11 @@
 The lock buttons are disabled by default: opening a door is a physical action
 that Home Assistant cannot undo, and the protocol has no way to read the state
 of a lock, so a lock cannot be a ``lock`` entity with a real state.
+
+Home Assistant has no "confirm before running" setting on an entity: a
+confirmation dialog is a dashboard option (``tap_action: confirmation: true``).
+The hub itself only opens locks found at set-up, never sends the same open
+command twice in a row, and reports every opening as an event.
 """
 
 from __future__ import annotations
@@ -21,7 +26,8 @@ from .coordinator import BticinoEntry, BticinoHub
 from .entity import BticinoEntityBase
 
 # Names of locks that are pedestrian gates or doors rather than a big gate.
-_PEDESTRIAN_RE = re.compile(r"cancelletto|pedon|door|porta", re.IGNORECASE)
+_PEDESTRIAN_RE = re.compile(r"cancelletto|pedon|wicket")
+_DOOR_RE = re.compile(r"door|porta|entrata|ingresso|entrance|entry")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -29,8 +35,6 @@ class BticinoButtonDescription(ButtonEntityDescription):
     """A button whose action runs on the hub."""
 
     press_fn: Callable[[BticinoHub], Awaitable[None]]
-    # Ask the user for a confirmation before pressing.
-    confirmation: bool | None = None
 
 
 BUTTONS = (
@@ -50,7 +54,6 @@ BUTTONS = (
         key="clear_history",
         translation_key="clear_history",
         icon="mdi:delete-sweep-outline",
-        confirmation=True,
         press_fn=lambda hub: hub.async_clear_history(),
     ),
 )
@@ -71,7 +74,6 @@ class BticinoButton(BticinoEntityBase, ButtonEntity):
         """Create the button."""
         super().__init__(hub=hub, unique_suffix=description.key)
         self.entity_description = description
-        self._attr_confirmation = description.confirmation
         if translation_placeholders:
             self._attr_translation_placeholders = translation_placeholders
 
@@ -83,14 +85,19 @@ class BticinoButton(BticinoEntityBase, ButtonEntity):
 def _lock_button(lock: dict[str, str]) -> BticinoButtonDescription:
     name = lock.get(CONF_LOCK_NAME) or "Lock"
     lock_id = lock[CONF_LOCK_ID]
-    icon = "mdi:gate-open" if _PEDESTRIAN_RE.search(name) else "mdi:boom-gate-up"
+    lowered = name.lower()
+    if _DOOR_RE.search(lowered):
+        icon = "mdi:door-open"  # a door people walk through
+    elif _PEDESTRIAN_RE.search(lowered):
+        icon = "mdi:gate-open"  # a small gate (cancelletto)
+    else:
+        icon = "mdi:boom-gate-up"  # the vehicle gate (cancello)
     return BticinoButtonDescription(
         key=f"open_{slugify(name)}",
         translation_key="open_lock",
         icon=icon,
-        # Off until the user enables it on purpose, and with a confirmation.
+        # Off until the user enables it on purpose.
         entity_registry_enabled_default=False,
-        confirmation=True,
         press_fn=lambda hub, lock_id=lock_id: hub.async_open_lock(lock_id),
     )
 

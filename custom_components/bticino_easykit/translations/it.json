@@ -228,6 +228,9 @@
     "open_failed": {
       "message": "Impossibile inviare il comando di apertura."
     },
+    "unknown_lock": {
+      "message": "Questa serratura non appartiene a questo videocitofono."
+    },
     "no_camera": {
       "message": "Questo videocitofono non ha una telecamera."
     }

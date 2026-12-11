@@ -37,8 +37,9 @@ class BticinoCallEvent(BticinoEntityBase, EventEntity):
             and self.hub.last_event is not None
         ):
             self._last_sequence = self.hub.event_sequence
-            event_type, moment = self.hub.last_event
-            self._trigger_event(event_type, {"time": moment.isoformat()})
+            event_type, _moment = self.hub.last_event
+            # Home Assistant records the type and the time of the event itself.
+            self._trigger_event(event_type)
         self.async_write_ha_state()
 
 

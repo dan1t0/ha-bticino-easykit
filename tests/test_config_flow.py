@@ -636,7 +636,7 @@ async def test_guided_login_port_in_use(
 ) -> None:
     assert await setup.async_setup_component(hass, "http", {})
     taken = socket.socket()
-    taken.bind(("0.0.0.0", 0))
+    taken.bind(("0.0.0.0", 0))  # noqa: S104 - what the login page binds
     taken.listen(1)
     port = taken.getsockname()[1]
     try:
@@ -752,7 +752,7 @@ async def test_reauth_with_an_account_that_does_not_own_the_plant(
 
 
 async def test_options_flow(hass: HomeAssistant, started_entry) -> None:
-    entry, hub = started_entry
+    entry = started_entry[0]
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "init"
@@ -785,7 +785,7 @@ async def test_options_flow(hass: HomeAssistant, started_entry) -> None:
 async def test_options_reject_an_invalid_certificate(
     hass: HomeAssistant, started_entry
 ) -> None:
-    entry, _hub = started_entry
+    entry = started_entry[0]
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
@@ -801,7 +801,7 @@ async def test_options_reject_an_invalid_certificate(
 
 
 async def test_options_accept_an_extra_ca(hass: HomeAssistant, started_entry) -> None:
-    entry, hub = started_entry
+    entry = started_entry[0]
     extra_ca, _key = make_certificate()
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(

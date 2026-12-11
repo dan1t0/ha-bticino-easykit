@@ -69,12 +69,14 @@ from .const import (
     DOMAIN,
     EVENT_ANSWERED_ELSEWHERE,
     EVENT_CALL,
+    EVENT_LOCK_OPENED,
     EVENT_MISSED_CALL,
     EVENT_RING,
     HISTORY_SIZE,
     LOGGER,
     MANUFACTURER,
     MODEL,
+    OPEN_LOCK_MIN_INTERVAL_SECONDS,
     OUTCOME_ANSWERED,
     OUTCOME_MISSED,
     OUTCOME_RINGING,
@@ -107,7 +109,6 @@ from .protocol import (
     const as protocol_const,
     generate_private_key_pem,
 )
-from .protocol.api import check_id
 from .protocol.auth import REFRESH_SKEW
 from .protocol.exceptions import BticinoApiError, BticinoAuthError
 
@@ -116,7 +117,6 @@ MAINTENANCE_INTERVAL = timedelta(hours=1)
 # How long set-up waits for the first SIP registration.
 REGISTRATION_WAIT_SECONDS = 20.0
 TOKEN_RETRY_SECONDS = 300.0
-EVENT_LOCK_OPENED = f"{DOMAIN}_lock_opened"
 
 type HubListener = Callable[[], None]
 type BticinoEntry = ConfigEntry["BticinoHub"]
@@ -247,6 +247,8 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
         self.event_sequence = 0
 
         self._state_listeners: set[HubListener] = set()
+        self._lock_ids = frozenset(lock["id"] for lock in self.locks)
+        self._lock_opened_at: dict[str, float] = {}
         self._ring_started_at: datetime | None = None
         self._last_call_id: str | None = None
         self._photo_pending = False
@@ -920,13 +922,25 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
     # --- Commands -------------------------------------------------------------
 
     async def async_open_lock(self, lock_id: str) -> None:
-        """Send the open command for a lock."""
+        """Send the open command for one of the locks found at set-up."""
+        if lock_id not in self._lock_ids:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="unknown_lock"
+            )
+        now = time.monotonic()
+        last = self._lock_opened_at.get(lock_id)
+        if last is not None and now - last < OPEN_LOCK_MIN_INTERVAL_SECONDS:
+            # A second tap (or a repeated automation) must not send the same
+            # command to the bus twice: the lock is being opened already.
+            LOGGER.debug("Open command for lock %s repeated too soon", lock_id[:4])
+            return
         try:
-            await self.controls.open_lock(check_id(lock_id, "lock id"))
+            await self.controls.open_lock(lock_id)
         except BticinoError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="open_failed"
             ) from err
+        self._lock_opened_at[lock_id] = time.monotonic()
         self.hass.bus.async_fire(EVENT_LOCK_OPENED, {"lock_id": lock_id})
 
     async def async_set_ring_preview(self, enabled: bool) -> None:

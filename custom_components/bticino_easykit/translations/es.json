@@ -228,6 +228,9 @@
     "open_failed": {
       "message": "No se pudo enviar la orden de apertura."
     },
+    "unknown_lock": {
+      "message": "Esta cerradura no pertenece a este videoportero."
+    },
     "no_camera": {
       "message": "Este videoportero no tiene cámara."
     }

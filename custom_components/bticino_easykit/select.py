@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .coordinator import BticinoEntry, BticinoHub
+from .coordinator import BticinoEntry, BticinoHub, CallRecord
 from .entity import BticinoEntityBase
 
 
@@ -24,15 +22,33 @@ class BticinoHistorySelect(BticinoEntityBase, SelectEntity):
         super().__init__(hub=hub, unique_suffix="history_entry")
         self._time_zone = dt_util.get_time_zone(hub.hass.config.time_zone)
 
-    def _option(self, call_time: datetime) -> str:
-        return call_time.astimezone(self._time_zone).isoformat(
-            sep=" ", timespec="seconds"
+    def _label(self, call: CallRecord) -> str:
+        """Say when the call happened, and how it ended."""
+        return (
+            f"{call.time.astimezone(self._time_zone):%Y-%m-%d %H:%M:%S}"
+            f" ({call.outcome})"
         )
+
+    def _options(self) -> list[tuple[str, str]]:
+        """Return (call id, option) for each call, newest first.
+
+        Two calls in the same second would have the same text, and a select
+        must not repeat an option: the second one gets a number.
+        """
+        options: list[tuple[str, str]] = []
+        times_seen: dict[str, int] = {}
+        for call in self.hub.calls:
+            label = self._label(call)
+            times_seen[label] = times_seen.get(label, 0) + 1
+            if times_seen[label] > 1:
+                label = f"{label} #{times_seen[label]}"
+            options.append((call.call_id, label))
+        return options
 
     @property
     def options(self) -> list[str]:
         """Return one option per call in the history, newest first."""
-        return [self._option(call.time) for call in self.hub.calls]
+        return [label for _call_id, label in self._options()]
 
     @property
     def current_option(self) -> str | None:
@@ -40,13 +56,16 @@ class BticinoHistorySelect(BticinoEntityBase, SelectEntity):
         selected = self.hub.selected_call
         if selected is None:
             return None
-        return self._option(selected.time)
+        for call_id, label in self._options():
+            if call_id == selected.call_id:
+                return label
+        return None
 
     async def async_select_option(self, option: str) -> None:
         """Select the call shown by the history camera."""
-        for call in self.hub.calls:
-            if self._option(call.time) == option:
-                await self.hub.async_select_call(call.call_id)
+        for call_id, label in self._options():
+            if label == option:
+                await self.hub.async_select_call(call_id)
                 return
 
 

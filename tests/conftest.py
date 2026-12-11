@@ -339,7 +339,9 @@ class FakeSipServer:
         elif message.method in ("INVITE", "MESSAGE"):
             # Short requests: the test decides what happens, or nothing does.
             if self.on_request is not None:
-                await self.on_request(message, writer)
+                result = self.on_request(message, writer)
+                if asyncio.iscoroutine(result):
+                    await result
         else:
             # BYE, CANCEL, OPTIONS...: acknowledge.
             writer.write(build_response(200, "OK", message, to_tag=random_tag()))

@@ -65,6 +65,7 @@ EVENT_MISSED_CALL: Final = "missed_call"
 EVENT_RING: Final = "ring"
 
 EVENT_CALL: Final = f"{DOMAIN}_call"
+EVENT_LOCK_OPENED: Final = f"{DOMAIN}_lock_opened"
 
 ATTR_CALLS: Final = "calls"
 ATTR_EVENT_TYPE: Final = "event_type"
@@ -90,6 +91,8 @@ PHOTO_RETRY_DELAY_SECONDS: Final = 4.0
 # A photo belongs to a call only when taken within this time from the ring.
 CALL_PHOTO_MAX_AGE_SECONDS: Final = 300.0
 HISTORY_SIZE: Final = 10
+# The same open command is not sent twice in a row within this time.
+OPEN_LOCK_MIN_INTERVAL_SECONDS: Final = 3.0
 # With the video preview, the photo is taken from the preview stream.
 PREVIEW_PHOTO_DELAY_SECONDS: Final = 2.5
 PREVIEW_PHOTO_ATTEMPTS: Final = 6

@@ -73,7 +73,7 @@ SENSORS = (
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        icon="mdi:key-clock",
+        icon="mdi:account-clock",
         value_fn=lambda hub: hub.token_expires_at,
     ),
     BticinoSensorDescription(

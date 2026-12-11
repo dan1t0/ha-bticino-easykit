@@ -228,6 +228,9 @@
     "open_failed": {
       "message": "The door opening command could not be sent."
     },
+    "unknown_lock": {
+      "message": "This lock does not belong to this door entry system."
+    },
     "no_camera": {
       "message": "This door entry system has no camera."
     }
