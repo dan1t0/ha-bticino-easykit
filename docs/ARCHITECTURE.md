@@ -360,7 +360,7 @@ Photos are only served through authenticated camera endpoints, never from `www/`
 | Topic | Add-on | Integration | Why |
 | --- | --- | --- | --- |
 | TLS | verification disabled | Legrand root pinned, verification on | security |
-| SRTP | tag stripped, not checked | tag verified (HMAC-SHA1-80/32) | rejects forged packets |
+| SRTP | tag stripped, not checked | tag verified (HMAC-SHA1-80/32), unless the first 12 packets of a call all fail: then the call is taken as unsigned | rejects forged packets on a signed call |
 | Photos | `/config/www/…` under `/local/` | private storage, authenticated endpoints | privacy |
 | Locks | MQTT `button` | `button`, disabled by default; only its own locks, never the same command twice in a row | safety |
 | Login | local proxy over HTTP, always | manual HTTPS flow by default; hardened proxy optional | security |

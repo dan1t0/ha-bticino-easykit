@@ -203,6 +203,7 @@ class GuidedLogin:
         self._callback_base = callback_base.rstrip("/")
         self._on_closed = on_closed
         self._session_cookie = secrets.token_urlsafe(24)
+        self._state_spent = False
         self._runner: web.AppRunner | None = None
         self._expiry_cancel: Callable[[], None] | None = None
         self._expires_at = 0.0
@@ -255,16 +256,34 @@ class GuidedLogin:
             self._on_closed(self)
 
     def _allowed(self, request: web.Request) -> bool:
-        state = request.query.get("state", "")
-        if secrets.compare_digest(state.encode(), self.state.encode()):
-            return True
         cookie = request.cookies.get(B2C_LOGIN_COOKIE, "")
-        return secrets.compare_digest(cookie.encode(), self._session_cookie.encode())
+        if secrets.compare_digest(cookie.encode(), self._session_cookie.encode()):
+            # The browser holds the cookie of the page: from here on the state
+            # in the link is spent, so a copy of the link opens nothing.
+            self._state_spent = True
+            return True
+        if self._state_spent:
+            return False
+        state = request.query.get("state", "")
+        return secrets.compare_digest(state.encode(), self.state.encode())
+
+    @staticmethod
+    def _within_tenant(request: web.Request) -> bool:
+        """Only the tenant's own paths are relayed, with no way to climb out."""
+        if not request.path.lower().startswith(_TENANT_PREFIX.lower()):
+            return False
+        raw = request.raw_path.split("?", 1)[0].lower()
+        if "%2f" in raw or "%2e" in raw or "\\" in raw:
+            return False
+        return all(
+            segment not in ("", ".", "..")
+            for segment in request.path.strip("/").split("/")
+        )
 
     async def _handle_request(self, request: web.Request) -> web.StreamResponse:
         if self._runner is None or time.time() > self._expires_at:
             return web.Response(status=HTTPStatus.NOT_FOUND)
-        if not request.path.lower().startswith(_TENANT_PREFIX.lower()):
+        if not self._within_tenant(request):
             return web.Response(status=HTTPStatus.NOT_FOUND)
         if not self._allowed(request):
             return web.Response(status=HTTPStatus.NOT_FOUND)

@@ -280,10 +280,14 @@ class SipListener:
         self.reconnect_attempts = 0
         self.last_error = None
         await self._run_callback(self._callbacks.on_registered)
-        if self._keepalive_task is None:
-            self._keepalive_task = asyncio.create_task(
-                self._keepalive_loop(), name="bticino-sip-keepalive"
-            )
+        # A new keepalive per session: the loop of the previous one has left
+        # (it stops when the connection drops), and without a new task the
+        # registration would lapse after one outage and rings would stop
+        # arriving while "registered" still says yes.
+        self._cancel_keepalive()
+        self._keepalive_task = asyncio.create_task(
+            self._keepalive_loop(), name="bticino-sip-keepalive"
+        )
         try:
             await read_task
         finally:
@@ -317,6 +321,12 @@ class SipListener:
             if self._stopping or not self._registered:
                 return
             await self._register_once()
+
+    def _cancel_keepalive(self) -> None:
+        """Forget the keepalive of the previous session, if any is left."""
+        task, self._keepalive_task = self._keepalive_task, None
+        if task is not None:
+            task.cancel()
 
     def _request_keepalive(self) -> None:
         """Re-register now, at most one at a time."""

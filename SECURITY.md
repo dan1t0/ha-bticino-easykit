@@ -39,7 +39,7 @@ enough, change the password of the BTicino account.
 | REST API, login | HTTPS to `api.developer.legrand.com` and `eliotclouduamprd.b2clogin.com`, verified against the certificate authorities of the system. |
 | SIP (rings, calls, opening) | TLS to `vdesip.bs.iotleg.com:5228`. The server is verified against the **Legrand root certificate that signed it**, which the integration carries: that root is private, so a normal trust store cannot verify it. |
 | The same, client side | A client certificate issued by BTicino for this Home Assistant, plus the SIP password as a digest. |
-| Video | SRTP, with the key negotiated in the call. Every packet is checked: the authentication tag must be right, the sender must be the relay named by the BTicino service. |
+| Video | SRTP, with the key negotiated in the call. The sender must be the relay named by the BTicino service, and the authentication tag of each packet is checked. One exception, inherited from the real panels: if the first 12 packets of a call all fail the check, the session assumes the panel does not sign its packets (the library never checked them) and stops verifying for that call. There is no replay protection. Video is a picture of who is at the door, not a credential. |
 
 Verification is never turned off. There is no option to make the connection
 accept a certificate it cannot verify. If BTicino ever changes its root, the

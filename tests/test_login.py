@@ -227,9 +227,17 @@ async def test_the_page_opens_only_for_its_link(
     ):
         response, _body = await open_page(browser, login, AUTHORIZE + query)
         assert response.status == 404
-    # Other sites are never served, not even with the right state.
-    response, _body = await open_page(browser, login, f"/other/site?state={state}")
-    assert response.status == 404
+    # Other sites are never served, not even with the right state, and there
+    # is no climbing out of the tenant's folder with an encoded path.
+    for path in (
+        "/other/site",
+        f"{TENANT}%2F..%2F..%2Fother",
+        f"{TENANT}..%2Fother",
+        f"{TENANT}%2e%2e/other",
+        f"{TENANT}a//b",
+    ):
+        response, _body = await open_page(browser, login, f"{path}?state={state}")
+        assert response.status == 404, path
     assert not login_site
 
     # The link of this login opens the page.
@@ -270,6 +278,9 @@ async def test_after_the_link_the_cookie_of_the_page_is_the_key(
             browser, login, API + query, headers=cookie_header(sent)
         )
         assert response.status == 404
+    # Not even with a copy of the link: its state is spent.
+    response, _body = await open_page(browser, login, link_of(login))
+    assert response.status == 404
     assert len(login_site) == 1
 
 

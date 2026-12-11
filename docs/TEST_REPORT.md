@@ -8,7 +8,7 @@ written.
 ## The automated test suite
 
 Run with `python -m pytest tests` in a virtual environment with
-`requirements_test.txt`. 263 tests, about 60 seconds, on each of the three
+`requirements_test.txt`. 266 tests, about 60 seconds, on each of the three
 versions above (each in its own virtual environment with the matching
 `pytest-homeassistant`).
 
@@ -34,9 +34,9 @@ nothing ever leaves the loopback interface.
 
 | Version | Result |
 | --- | --- |
-| 2026.11.0 | All 263 tests pass. The code runs on it, but it is not offered the install (see below). |
-| 2026.12.0 | All 263 tests pass. The minimum in `hacs.json`. |
-| 2026.12.2 | All 263 tests pass. The version the suite is developed against. |
+| 2026.11.0 | All 266 tests pass. The code runs on it, but it is not offered the install (see below). |
+| 2026.12.0 | All 266 tests pass. The minimum in `hacs.json`. |
+| 2026.12.2 | All 266 tests pass. The version the suite is developed against. |
 
 2026.11 was not chosen as the minimum although the code runs on it: Home
 Assistant 2026.11 pins `av==19.0.0` for its video, a version that was **yanked

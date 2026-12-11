@@ -350,6 +350,32 @@ async def test_reconnects_after_the_connection_drops(sip_server: FakeSipServer) 
     await listener.stop()
 
 
+async def test_keeps_reregistering_after_a_reconnect(sip_server: FakeSipServer) -> None:
+    """One outage must not end the periodic re-REGISTER for good."""
+    events = Events()
+    listener = make_listener(
+        sip_server, events.callbacks(), reconnect_delay=0.1, keepalive_interval=0.2
+    )
+    await listener.start()
+    await asyncio.wait_for(events.registered.wait(), 10)
+
+    sip_server.registered.clear()
+    sip_server.disconnect_clients()
+    await asyncio.wait_for(events.disconnected.wait(), 5)
+    await asyncio.wait_for(sip_server.registered.wait(), 10)
+    await eventually(lambda: listener.registered)
+    after_reconnect = len(sip_server.requests("REGISTER"))
+
+    async def _count(count: int) -> None:
+        while len(sip_server.requests("REGISTER")) < count:
+            await asyncio.sleep(0.02)
+
+    # Two more registrations (2 messages each) on the new connection.
+    await asyncio.wait_for(_count(after_reconnect + 4), 10)
+    assert listener.registered
+    await listener.stop()
+
+
 async def test_reconnects_when_the_server_refuses_the_registration(
     sip_server: FakeSipServer,
 ) -> None:

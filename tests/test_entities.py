@@ -373,6 +373,42 @@ async def test_lock_buttons_are_disabled_until_enabled(
     assert len(opened) == 1
 
 
+async def test_concurrent_presses_send_one_open_command(
+    hass: HomeAssistant, started_entry, sip_server
+) -> None:
+    """Two presses at the same instant are one command on the bus."""
+    hub = started_entry[1]
+
+    def answer(message, writer) -> None:
+        writer.write(build_response(200, "OK", message, to_tag="relay"))
+
+    sip_server.on_request = answer
+    opened = async_capture_events(hass, EVENT_LOCK_OPENED)
+    await asyncio.gather(
+        hub.async_open_lock(LOCK_GATE_ID), hub.async_open_lock(LOCK_GATE_ID)
+    )
+    await asyncio.sleep(0.1)
+    assert len(sip_server.requests("MESSAGE")) == 1
+    assert len(opened) == 1
+
+
+async def test_a_failed_open_command_frees_the_lock_for_a_retry(
+    hass: HomeAssistant, started_entry, sip_server
+) -> None:
+    hub = started_entry[1]
+    answers = iter([(403, "Forbidden"), (200, "OK")])
+
+    def answer(message, writer) -> None:
+        code, reason = next(answers)
+        writer.write(build_response(code, reason, message, to_tag="relay"))
+
+    sip_server.on_request = answer
+    with pytest.raises(HomeAssistantError):
+        await hub.async_open_lock(LOCK_GATE_ID)
+    await hub.async_open_lock(LOCK_GATE_ID)
+    assert len(sip_server.requests("MESSAGE")) == 2
+
+
 async def test_only_the_locks_of_this_plant_can_be_opened(
     hass: HomeAssistant, started_entry, sip_server
 ) -> None:

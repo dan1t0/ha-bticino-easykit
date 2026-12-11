@@ -214,3 +214,4 @@ owners, who are not affiliated with this project.
 - [What is tested, and what is not](docs/TEST_REPORT.md)
 - [Compared with the add-on](docs/FEATURE_PARITY.md)
 - [How to make the first release](docs/RELEASE.md) (for the maintainer)
+- [The independent review before the release](docs/JUDGE_REVIEW.md)

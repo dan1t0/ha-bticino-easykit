@@ -355,6 +355,8 @@ class VideoStream:
         self._keepalive_task: asyncio.Task[None] | None = None
         self._duration_task: asyncio.Task[None] | None = None
         self._restart_task: asyncio.Task[None] | None = None
+        # Tasks nothing else waits for: kept here so the loop never drops them.
+        self._background: set[asyncio.Task[Any]] = set()
 
         # Viewers
         self._subscriptions: set[_Subscription] = set()
@@ -1085,7 +1087,11 @@ class VideoStream:
         self._cancel_media_tasks()
         self._close_resources()
         if self.on_ended is not None:
-            asyncio.get_running_loop().create_task(self.on_ended(reason))
+            self._keep(asyncio.get_running_loop().create_task(self.on_ended(reason)))
+
+    def _keep(self, task: asyncio.Task[Any]) -> None:
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
 
     async def stop(self) -> None:
         """Hang up: tell the gateway with BYE, then release everything."""
@@ -1135,7 +1141,7 @@ class VideoStream:
     def _drop_connection(self) -> None:
         connection, self._connection = self._connection, None
         if connection is not None:
-            asyncio.get_running_loop().create_task(connection.close())
+            self._keep(asyncio.get_running_loop().create_task(connection.close()))
 
     def _close_resources(self) -> None:
         self._drop_connection()

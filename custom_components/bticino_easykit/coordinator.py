@@ -974,13 +974,16 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
             # command to the bus twice: the lock is being opened already.
             LOGGER.debug("Open command for lock %s repeated too soon", lock_id[:4])
             return
+        # Claim the slot before the command leaves: a second press while the
+        # first is still on the wire must see it as "just sent", not as free.
+        self._lock_opened_at[lock_id] = now
         try:
             await self.controls.open_lock(lock_id)
         except BticinoError as err:
+            self._lock_opened_at.pop(lock_id, None)
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="open_failed"
             ) from err
-        self._lock_opened_at[lock_id] = time.monotonic()
         lock_name = self._lock_names[lock_id]
         self.hass.bus.async_fire(
             EVENT_LOCK_OPENED,
