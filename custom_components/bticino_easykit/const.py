@@ -6,6 +6,8 @@ from datetime import timedelta
 from logging import Logger, getLogger
 from typing import Final
 
+from homeassistant.util import slugify
+
 LOGGER: Final[Logger] = getLogger(__package__)
 
 DOMAIN: Final = "bticino_easykit"
@@ -66,6 +68,15 @@ EVENT_RING: Final = "ring"
 
 EVENT_CALL: Final = f"{DOMAIN}_call"
 EVENT_LOCK_OPENED: Final = f"{DOMAIN}_lock_opened"
+# What that event carries: the lock, its name, and the button that opens it.
+ATTR_LOCK_ID: Final = "lock_id"
+ATTR_LOCK_NAME: Final = "lock_name"
+
+
+def lock_button_suffix(name: str) -> str:
+    """Return the suffix of the unique id of the button that opens a lock."""
+    return f"open_{slugify(name or 'Lock')}"
+
 
 ATTR_CALLS: Final = "calls"
 ATTR_EVENT_TYPE: Final = "event_type"

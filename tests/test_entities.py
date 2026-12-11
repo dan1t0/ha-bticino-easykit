@@ -360,7 +360,12 @@ async def test_lock_buttons_are_disabled_until_enabled(
     assert body["params"][0]["receiver"]["plant"]["coal"]["id"] == LOCK_GATE_ID
     assert body["params"][0]["status"] == "open"
     await eventually(lambda: len(opened) == 1)
-    assert opened[0].data == {"lock_id": LOCK_GATE_ID}
+    # An automation can say which door was opened, and by which button.
+    assert opened[0].data == {
+        "lock_id": LOCK_GATE_ID,
+        "lock_name": "Cancello",
+        "entity_id": OPEN_GATE,
+    }
     # A second tap right away does not send the command to the bus again.
     await press(hass, OPEN_GATE)
     await asyncio.sleep(0.1)

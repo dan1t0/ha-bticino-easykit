@@ -28,6 +28,7 @@ from homeassistant.exceptions import (
     ConfigEntryNotReady,
     HomeAssistantError,
 )
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import async_call_later, async_track_point_in_utc_time
@@ -42,6 +43,8 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     ANSWERED_ELSEWHERE_MAX_SECONDS,
+    ATTR_LOCK_ID,
+    ATTR_LOCK_NAME,
     CALL_IN_PROGRESS_AUTO_OFF_SECONDS,
     CALL_PHOTO_MAX_AGE_SECONDS,
     CERTIFICATE_RECHECK_INTERVAL,
@@ -89,6 +92,7 @@ from .const import (
     RING_PHOTO_DELAY_SECONDS,
     SNAPSHOT_TIMEOUT_SECONDS,
     VERSION,
+    lock_button_suffix,
 )
 from .protocol import (
     BticinoApiClient,
@@ -247,7 +251,9 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
         self.event_sequence = 0
 
         self._state_listeners: set[HubListener] = set()
-        self._lock_ids = frozenset(lock["id"] for lock in self.locks)
+        self._lock_names: dict[str, str] = {
+            lock["id"]: lock["name"] or "Lock" for lock in self.locks
+        }
         self._lock_opened_at: dict[str, float] = {}
         self._ring_started_at: datetime | None = None
         self._last_call_id: str | None = None
@@ -938,7 +944,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_open_lock(self, lock_id: str) -> None:
         """Send the open command for one of the locks found at set-up."""
-        if lock_id not in self._lock_ids:
+        if lock_id not in self._lock_names:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="unknown_lock"
             )
@@ -956,7 +962,20 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
                 translation_domain=DOMAIN, translation_key="open_failed"
             ) from err
         self._lock_opened_at[lock_id] = time.monotonic()
-        self.hass.bus.async_fire(EVENT_LOCK_OPENED, {"lock_id": lock_id})
+        lock_name = self._lock_names[lock_id]
+        self.hass.bus.async_fire(
+            EVENT_LOCK_OPENED,
+            {
+                ATTR_LOCK_ID: lock_id,
+                ATTR_LOCK_NAME: lock_name,
+                # The entity is not there while the user keeps it disabled.
+                "entity_id": er.async_get(self.hass).async_get_entity_id(
+                    "button",
+                    DOMAIN,
+                    f"{self.plant_id}_{lock_button_suffix(lock_name)}",
+                ),
+            },
+        )
 
     async def async_set_ring_preview(self, enabled: bool) -> None:
         """Store the video preview setting (it applies from the next ring)."""

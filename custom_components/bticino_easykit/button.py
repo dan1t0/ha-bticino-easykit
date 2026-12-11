@@ -19,9 +19,8 @@ import re
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.util import slugify
 
-from .const import CONF_LOCK_ID, CONF_LOCK_NAME
+from .const import CONF_LOCK_ID, CONF_LOCK_NAME, lock_button_suffix
 from .coordinator import BticinoEntry, BticinoHub
 from .entity import BticinoEntityBase
 
@@ -93,7 +92,7 @@ def _lock_button(lock: dict[str, str]) -> BticinoButtonDescription:
     else:
         icon = "mdi:boom-gate-up"  # the vehicle gate (cancello)
     return BticinoButtonDescription(
-        key=f"open_{slugify(name)}",
+        key=lock_button_suffix(name),
         translation_key="open_lock",
         icon=icon,
         # Off until the user enables it on purpose.
