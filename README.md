@@ -213,3 +213,4 @@ owners, who are not affiliated with this project.
 - [Security](SECURITY.md)
 - [What is tested, and what is not](docs/TEST_REPORT.md)
 - [Compared with the add-on](docs/FEATURE_PARITY.md)
+- [How to make the first release](docs/RELEASE.md) (for the maintainer)
