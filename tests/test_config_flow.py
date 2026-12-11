@@ -5,8 +5,11 @@ from __future__ import annotations
 import asyncio
 import base64
 from datetime import timedelta
+import json
+from pathlib import Path
+import re
 import socket
-from typing import Any
+from typing import Any, Final
 from urllib.parse import parse_qs, urlsplit
 
 import aiohttp
@@ -70,6 +73,14 @@ from tests.conftest import (
 )
 
 PLANT_2_ID = "22222222-3333-4444-8555-666666666666"
+PLANT_2_GATEWAY = "33333333-4444-4555-8666-777777777777"
+PLANT_2_PANEL = "44444444-5555-4666-8777-888888888888"
+ENGLISH: Final[dict[str, Any]] = json.loads(
+    (
+        Path(__file__).parent.parent
+        / "custom_components/bticino_easykit/translations/en.json"
+    ).read_text()
+)["config"]
 PLANT_2_NAME = "Holiday house"
 TOKENS = {
     "access_token": ACCESS_TOKEN,
@@ -915,3 +926,129 @@ async def test_options_accept_an_extra_ca(hass: HomeAssistant, started_entry) ->
     assert entry.options["sip_ca_certificate"] == extra_ca.strip()
     await hass.async_block_till_done()
     assert entry.runtime_data.connected  # reloaded, and still registered
+
+
+# --- The texts of the dialog --------------------------------------------------------------
+
+
+def placeholders_used(step_id: str, kind: str = "step") -> set[str]:
+    """The placeholders that the English text of a step, an abort or an error
+    of a config flow uses."""
+    node = ENGLISH[kind][step_id]
+    # A step is a mapping (title, description); an abort or an error is a text.
+    parts = (
+        [node]
+        if isinstance(node, str)
+        else [node.get("title", ""), node.get("description", "")]
+    )
+    text = " ".join(part for part in parts if isinstance(part, str))
+    return set(re.findall(r"\{(\w+)\}", text))
+
+
+def check_text(
+    hass: HomeAssistant, result: FlowResult, step_id: str, kind: str = "step"
+) -> None:
+    """The dialog gives its text exactly the placeholders the text uses."""
+    if kind == "step":
+        # A form or a menu; the list of flows in progress has no "type".
+        assert result.get("type", FlowResultType.FORM) != FlowResultType.ABORT
+        assert result["step_id"] == step_id
+    else:
+        assert result["type"] == FlowResultType.ABORT and result["reason"] == step_id
+    given = set(result.get("description_placeholders") or {})
+    # The name in the title of a reauthentication comes from Home Assistant
+    # (the "title_placeholders" of the flow), not from the text of the step.
+    if kind == "step":  # an aborted flow is gone
+        context = hass.config_entries.flow.async_get(result["flow_id"])["context"]
+        given -= set(context.get("title_placeholders") or {})
+    assert placeholders_used(step_id, kind) == given, (step_id, given)
+
+
+async def test_every_dialog_gives_its_text_the_placeholders_it_uses(
+    hass: HomeAssistant, fake_bticino, socket_enabled: None
+) -> None:
+    """A text with "{login_url}" and no address shows the braces to the user."""
+    # The menu, the manual login, and a registration that fails.
+    result = await start_flow(hass)
+    check_text(hass, result, "user")
+    result = await choose(hass, result["flow_id"], LOGIN_METHOD_MANUAL)
+    check_text(hass, result, "manual")
+    fake_bticino.answer(cert_status=500)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_REDIRECT_URL: redirect_after_login(login_url_of(result))},
+    )
+    check_text(
+        hass,
+        await finish_registration(hass, result["flow_id"]),
+        "registration_failed",
+        "abort",
+    )
+
+    # The guided page: with its link, and without it when the port is taken.
+    result, _manager = await start_guided(hass)
+    check_text(hass, result, "guided")
+    taken = socket.socket()
+    taken.bind(("0.0.0.0", 0))  # noqa: S104 - what the login page binds
+    taken.listen(1)
+    try:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_LOGIN_PORT: taken.getsockname()[1]}
+        )
+        check_text(hass, result, "guided")
+        assert login_url_of(result) == ""
+    finally:
+        taken.close()
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+    # The choice between several door entry systems.
+    fake_bticino.plants.append({"id": PLANT_2_ID, "name": PLANT_2_NAME})
+    fake_bticino.modules += [
+        {"id": PLANT_2_ID, "plantId": PLANT_2_ID, "device": "plant"},
+        {
+            "id": "33333333-4444-4555-8666-777777777777",
+            "plantId": PLANT_2_ID,
+            "device": "gateway",
+        },
+        {
+            "id": "44444444-5555-4666-8777-888888888888",
+            "plantId": PLANT_2_ID,
+            "device": "audioVideoTerminal",
+            "deviceType": "EU",
+        },
+    ]
+    fake_bticino.answer()
+    result = await choose(
+        hass, (await start_flow(hass))["flow_id"], LOGIN_METHOD_MANUAL
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_REDIRECT_URL: redirect_after_login(login_url_of(result))},
+    )
+    check_text(hass, result, "plant")
+    hass.config_entries.flow.async_abort(result["flow_id"])
+
+    # The reauthentication: its menu and its manual step.
+    entry = add_entry(hass)
+    flow = await start_reauth(hass, entry)
+    check_text(hass, flow, "reauth")
+    result = await choose(hass, flow["flow_id"], LOGIN_METHOD_MANUAL)
+    check_text(hass, result, "reauth_manual")
+    hass.config_entries.flow.async_abort(result["flow_id"])
+
+
+def test_every_error_is_a_text_that_uses_no_placeholder() -> None:
+    """The errors of a form are keys: Home Assistant shows their text as it is."""
+    assert set(ENGLISH["error"]) == {
+        "invalid_redirect_url",
+        "login_rejected",
+        "state_mismatch",
+        "invalid_auth",
+        "cannot_connect",
+        "login_not_completed",
+        "login_expired",
+        "port_in_use",
+    }
+    for key, text in ENGLISH["error"].items():
+        assert isinstance(text, str) and "{" not in text, key

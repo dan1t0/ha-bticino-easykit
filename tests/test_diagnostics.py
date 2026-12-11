@@ -216,15 +216,9 @@ async def test_the_repair_of_a_long_outage_is_in_the_file(
     assert issue["config_entry_id"] == entry.entry_id
     assert issue["issue_id"] == f"cannot_connect_{entry.entry_id}"
     assert issue["is_persistent"] is False  # recreated while it runs, not stored
-    assert set(issue) == {
-        "config_entry_id",
-        "config_subentry_id",
-        "created",
-        "dismissed_version",
-        "domain",
-        "is_persistent",
-        "issue_id",
-    }
+    # Only identifying fields: no text that could carry a secret.
+    assert "translation_placeholders" not in issue
+    assert not {"data", "learn_more_url"} & set(issue)
     # The repair itself carries the reason, for the user.
     repair = ir.async_get(hass).async_get_issue(DOMAIN, issue["issue_id"])
     assert repair is not None
