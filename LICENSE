@@ -22,7 +22,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
----
-This add-on downloads and uses the "bticino-door-entry" library
-(https://github.com/s-dimaio/BTicinoDoorEntry), MIT License, Copyright (c) Simone Di Maio.
-BTicino and Legrand are trademarks of their respective owners. This project is not affiliated with them.
