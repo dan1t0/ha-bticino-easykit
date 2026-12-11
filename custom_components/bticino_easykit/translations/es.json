@@ -11,7 +11,7 @@
         },
         "menu_option_descriptions": {
           "manual": "Funciona en todas las instalaciones. Tras el acceso, pega aquí la dirección que muestre el navegador.",
-          "guided": "Home Assistant sirve la página de acceso en tu red doméstica durante unos minutos. Necesita que el puerto de acceso sea alcanzable, lo cual es automático en Home Assistant OS, Supervised y Core."
+          "guided": "Home Assistant sirve la página de acceso en tu red doméstica, sin cifrar, durante unos minutos. Tus dispositivos deben poder alcanzar ese puerto en el ordenador que ejecuta Home Assistant."
         }
       },
       "manual": {
@@ -26,7 +26,7 @@
       },
       "guided": {
         "title": "Acceso guiado",
-        "description": "1. Abre la [página de acceso de BTicino]({login_url}) desde un dispositivo de tu red doméstica.\n2. Inicia sesión con la misma cuenta que la app Door Entry EASYKIT.\n3. Home Assistant captura el resultado por sí mismo y este diálogo continúa automáticamente. La página permanece disponible durante {valid_minutes} minutos.\n\nNota: Home Assistant sirve la página de acceso en tu red doméstica, sin cifrar.",
+        "description": "1. Abre la [página de acceso de BTicino]({login_url}) desde un dispositivo de tu red doméstica.\n2. Inicia sesión con la misma cuenta que la app Door Entry EASYKIT.\n3. Home Assistant captura el resultado por sí mismo y este diálogo continúa automáticamente. La página permanece disponible durante {valid_minutes} minutos.\n\nAviso: esta página no está cifrada. Tu contraseña de BTicino atraviesa tu red doméstica sin cifrar; úsala solo en una red de confianza.",
         "data": {
           "login_port": "Puerto de la página de acceso"
         },
@@ -43,7 +43,7 @@
         },
         "menu_option_descriptions": {
           "manual": "Funciona en todas las instalaciones. Tras el acceso, pega aquí la dirección que muestre el navegador.",
-          "guided": "Home Assistant sirve la página de acceso en tu red doméstica durante unos minutos. Necesita que el puerto de acceso sea alcanzable, lo cual es automático en Home Assistant OS, Supervised y Core."
+          "guided": "Home Assistant sirve la página de acceso en tu red doméstica, sin cifrar, durante unos minutos. Tus dispositivos deben poder alcanzar ese puerto en el ordenador que ejecuta Home Assistant."
         }
       },
       "reauth_manual": {
@@ -58,7 +58,7 @@
       },
       "reauth_guided": {
         "title": "Acceso guiado",
-        "description": "1. Abre la [página de acceso de BTicino]({login_url}) desde un dispositivo de tu red doméstica.\n2. Inicia sesión con la misma cuenta que la app Door Entry EASYKIT.\n3. Home Assistant captura el resultado por sí mismo y este diálogo continúa automáticamente. La página permanece disponible durante {valid_minutes} minutos.\n\nNota: Home Assistant sirve la página de acceso en tu red doméstica, sin cifrar.",
+        "description": "1. Abre la [página de acceso de BTicino]({login_url}) desde un dispositivo de tu red doméstica.\n2. Inicia sesión con la misma cuenta que la app Door Entry EASYKIT.\n3. Home Assistant captura el resultado por sí mismo y este diálogo continúa automáticamente. La página permanece disponible durante {valid_minutes} minutos.\n\nAviso: esta página no está cifrada. Tu contraseña de BTicino atraviesa tu red doméstica sin cifrar; úsala solo en una red de confianza.",
         "data": {
           "login_port": "Puerto de la página de acceso"
         },
@@ -87,6 +87,9 @@
       "invalid_auth": "No se pudo completar el inicio de sesión. Inténtalo de nuevo.",
       "cannot_connect": "No se pudo contactar con el servicio de BTicino. Comprueba la conexión a Internet e inténtalo de nuevo.",
       "login_not_completed": "El inicio de sesión aún no ha terminado. Abre el enlace, inicia sesión en la página de BTicino y vuelve aquí.",
+      "login_expired": {
+        "message": "El enlace ya no es válido: ha pasado demasiado tiempo. Usa el nuevo enlace que se muestra aquí."
+      },
       "port_in_use": "Este puerto ya está en uso en tu sistema. Indica otro puerto y vuelve a enviar."
     },
     "abort": {

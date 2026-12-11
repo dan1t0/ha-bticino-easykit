@@ -11,7 +11,7 @@
         },
         "menu_option_descriptions": {
           "manual": "Funziona ovunque. Dopo l'accesso, incolla qui l'indirizzo mostrato dal browser.",
-          "guided": "Home Assistant serve la pagina di accesso sulla tua rete domestica per alcuni minuti. Richiede che la porta di accesso sia raggiungibile, cosa automatica su Home Assistant OS, Supervised e Core."
+          "guided": "Home Assistant serve la pagina di accesso sulla tua rete domestica, senza cifratura, per alcuni minuti. I tuoi dispositivi devono poter raggiungere quella porta sul computer che esegue Home Assistant."
         }
       },
       "manual": {
@@ -26,7 +26,7 @@
       },
       "guided": {
         "title": "Accesso guidato",
-        "description": "1. Apri la [pagina di accesso BTicino]({login_url}) da un dispositivo della tua rete domestica.\n2. Accedi con lo stesso account dell'app Door Entry EASYKIT.\n3. Home Assistant raccoglie il risultato da solo e questa finestra continua automaticamente. La pagina resta disponibile per {valid_minutes} minuti.\n\nNota: Home Assistant serve la pagina di accesso sulla tua rete domestica, senza cifratura.",
+        "description": "1. Apri la [pagina di accesso BTicino]({login_url}) da un dispositivo della tua rete domestica.\n2. Accedi con lo stesso account dell'app Door Entry EASYKIT.\n3. Home Assistant raccoglie il risultato da solo e questa finestra continua automaticamente. La pagina resta disponibile per {valid_minutes} minuti.\n\nAvvertenza: questa pagina non è cifrata. La tua password BTicino attraversa la tua rete domestica senza cifratura; usala solo su una rete fidata.",
         "data": {
           "login_port": "Porta della pagina di accesso"
         },
@@ -43,7 +43,7 @@
         },
         "menu_option_descriptions": {
           "manual": "Funziona ovunque. Dopo l'accesso, incolla qui l'indirizzo mostrato dal browser.",
-          "guided": "Home Assistant serve la pagina di accesso sulla tua rete domestica per alcuni minuti. Richiede che la porta di accesso sia raggiungibile, cosa automatica su Home Assistant OS, Supervised e Core."
+          "guided": "Home Assistant serve la pagina di accesso sulla tua rete domestica, senza cifratura, per alcuni minuti. I tuoi dispositivi devono poter raggiungere quella porta sul computer che esegue Home Assistant."
         }
       },
       "reauth_manual": {
@@ -58,7 +58,7 @@
       },
       "reauth_guided": {
         "title": "Accesso guidato",
-        "description": "1. Apri la [pagina di accesso BTicino]({login_url}) da un dispositivo della tua rete domestica.\n2. Accedi con lo stesso account dell'app Door Entry EASYKIT.\n3. Home Assistant raccoglie il risultato da solo e questa finestra continua automaticamente. La pagina resta disponibile per {valid_minutes} minuti.\n\nNota: Home Assistant serve la pagina di accesso sulla tua rete domestica, senza cifratura.",
+        "description": "1. Apri la [pagina di accesso BTicino]({login_url}) da un dispositivo della tua rete domestica.\n2. Accedi con lo stesso account dell'app Door Entry EASYKIT.\n3. Home Assistant raccoglie il risultato da solo e questa finestra continua automaticamente. La pagina resta disponibile per {valid_minutes} minuti.\n\nAvvertenza: questa pagina non è cifrata. La tua password BTicino attraversa la tua rete domestica senza cifratura; usala solo su una rete fidata.",
         "data": {
           "login_port": "Porta della pagina di accesso"
         },
@@ -87,6 +87,9 @@
       "invalid_auth": "Impossibile completare l'accesso. Riprova.",
       "cannot_connect": "Impossibile raggiungere il servizio BTicino. Controlla la connessione a Internet e riprova.",
       "login_not_completed": "L'accesso non è ancora terminato. Apri il collegamento, accedi dalla pagina BTicino, poi torna qui.",
+      "login_expired": {
+        "message": "Il collegamento non è più valido: è passato troppo tempo. Usa il nuovo collegamento mostrato qui."
+      },
       "port_in_use": "Questa porta è già in uso sul tuo sistema. Indica un'altra porta e invia di nuovo."
     },
     "abort": {

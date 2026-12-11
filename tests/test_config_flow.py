@@ -534,8 +534,8 @@ async def test_nothing_is_registered_before_the_login(
 # --- Guided login ------------------------------------------------------------------------
 
 
-@pytest.fixture
-def login_port(monkeypatch) -> int:
+@pytest.fixture(autouse=True)
+def login_port(monkeypatch, socket_enabled: None) -> int:
     """A free port for the guided login page, used as the default.
 
     The real default (8099) may be in use on the machine that runs the tests.
@@ -547,11 +547,24 @@ def login_port(monkeypatch) -> int:
     return port
 
 
-async def stop_login_pages(hass: HomeAssistant) -> None:
-    """Close the login pages a test left open."""
-    manager: GuidedLoginManager | None = hass.data.get(DATA_GUIDED_LOGIN)
-    for login in list(manager.all()) if manager else []:
-        await login.async_stop()
+async def start_guided(hass: HomeAssistant) -> tuple[FlowResult, GuidedLoginManager]:
+    """Choose the guided login: a page is being served and the form shows its link."""
+    assert await setup.async_setup_component(hass, "http", {})
+    result = await choose(
+        hass, (await start_flow(hass))["flow_id"], LOGIN_METHOD_GUIDED
+    )
+    manager: GuidedLoginManager = hass.data[DATA_GUIDED_LOGIN]
+    [page] = list(manager.all())
+    assert result["type"] == FlowResultType.FORM and result["step_id"] == "guided"
+    assert login_url_of(result) == page.url and page.running
+    return result, manager
+
+
+def submit(hass: HomeAssistant, result: FlowResult, page) -> FlowResult:
+    """Press "Next" in the dialog while the page is the one of ``page``."""
+    return hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_LOGIN_PORT: page.port}
+    )
 
 
 async def test_guided_login_completes_by_itself(
@@ -561,12 +574,7 @@ async def test_guided_login_completes_by_itself(
     socket_enabled: None,
     login_port: int,
 ) -> None:
-    assert await setup.async_setup_component(hass, "http", {})
-    result = await choose(
-        hass, (await start_flow(hass))["flow_id"], LOGIN_METHOD_GUIDED
-    )
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "guided"
+    result, manager = await start_guided(hass)
     login_url = login_url_of(result)
     assert login_url.startswith(
         f"http://127.0.0.1:{login_port}/EliotClouduamprd.onmicrosoft.com/"
@@ -574,18 +582,16 @@ async def test_guided_login_completes_by_itself(
     )
     assert f"state={state_of(login_url)}" in login_url
     assert result["description_placeholders"]["valid_minutes"] == "10"
-    manager: GuidedLoginManager = hass.data[DATA_GUIDED_LOGIN]
-    [(token, login)] = list(manager._logins.items())
-    assert login.url == login_url and login.running
+    [page] = list(manager.all())
+    token = page.token
 
     # Nothing happened yet: Home Assistant waits for the user.
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_LOGIN_PORT: login.port}
-    )
+    result = await submit(hass, result, page)
     assert result["errors"] == {"base": "login_not_completed"}
+    assert login_url_of(result) == login_url  # the link stays the same
 
     # The user logs in on the local page, which catches the redirect...
-    login.code = AUTH_CODE
+    page.code = AUTH_CODE
     # ... and sends the browser back to Home Assistant.
     client = await aiohttp_client(hass.http.app)
     response = await client.get(f"/api/bticino_easykit/login/callback?token={token}")
@@ -593,7 +599,7 @@ async def test_guided_login_completes_by_itself(
     assert "Login complete" in await response.text()
     await hass.async_block_till_done()
     # The page is closed, and the token works only once.
-    assert not login.running
+    assert not page.running
     response = await client.get(f"/api/bticino_easykit/login/callback?token={token}")
     assert "no longer valid" in await response.text()
 
@@ -604,45 +610,135 @@ async def test_guided_login_completes_by_itself(
     assert list(manager.all()) == []
 
 
-async def test_guided_login_refused_by_bticino(
-    hass: HomeAssistant,
-    fake_bticino,
-    aiohttp_client,
-    socket_enabled: None,
-    login_port: int,
+async def test_guided_login_refused_by_bticino_gives_a_new_link(
+    hass: HomeAssistant, fake_bticino, socket_enabled: None
 ) -> None:
-    assert await setup.async_setup_component(hass, "http", {})
-    result = await choose(
-        hass, (await start_flow(hass))["flow_id"], LOGIN_METHOD_GUIDED
-    )
-    manager: GuidedLoginManager = hass.data[DATA_GUIDED_LOGIN]
-    [(token, login)] = list(manager._logins.items())
-    login.error = "state_mismatch"
-    client = await aiohttp_client(hass.http.app)
-    response = await client.get(f"/api/bticino_easykit/login/callback?token={token}")
-    assert "not completed" in await response.text()
-    await hass.async_block_till_done()
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_LOGIN_PORT: login.port}
-    )
+    result, manager = await start_guided(hass)
+    [page] = list(manager.all())
+    # The login site came back to the page without a code: the page shows
+    # "Login not completed" and keeps the reason.
+    page.error = "login_rejected"
+
+    # The dialog says the login was refused, and offers a new link: the old one
+    # cannot be used anymore.
+    result = await submit(hass, result, page)
     assert result["errors"] == {"base": "login_rejected"}
     assert not fake_bticino.urls("POST")  # no code, nothing to exchange
+    assert not page.running
+    [new_page] = list(manager.all())
+    assert new_page is not page and new_page.running
+    assert login_url_of(result) == new_page.url
+    assert state_of(new_page.url) != page.state
     hass.config_entries.flow.async_abort(result["flow_id"])
-    await stop_login_pages(hass)
+    await hass.async_block_till_done()
+    assert list(manager.all()) == []
+
+
+async def test_the_callback_page_of_a_login_without_result_says_so(
+    hass: HomeAssistant, fake_bticino, aiohttp_client, socket_enabled: None
+) -> None:
+    """Whoever reaches the callback page of a login that has no result is told."""
+    result, manager = await start_guided(hass)
+    [page] = list(manager.all())
+    client = await aiohttp_client(hass.http.app)
+    response = await client.get(
+        f"/api/bticino_easykit/login/callback?token={page.token}"
+    )
+    assert response.status == 200
+    assert "Login not completed" in await response.text()
+    await hass.async_block_till_done()
+    assert not page.running
+    assert list(manager.all()) == []
+    assert not fake_bticino.urls("POST")
+    hass.config_entries.flow.async_abort(result["flow_id"])
+
+
+async def test_an_expired_link_is_replaced(
+    hass: HomeAssistant, fake_bticino, socket_enabled: None
+) -> None:
+    result, manager = await start_guided(hass)
+    [page] = list(manager.all())
+    page._async_expired(None)  # ten minutes passed
+    await hass.async_block_till_done()
+
+    result = await submit(hass, result, page)
+    assert result["errors"] == {"base": "login_expired"}
+    [new_page] = list(manager.all())
+    assert new_page.running and login_url_of(result) == new_page.url
+    assert not fake_bticino.urls("POST")
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+    assert list(manager.all()) == []
+
+
+async def test_a_code_that_bticino_refuses_means_a_new_login(
+    hass: HomeAssistant, fake_bticino, socket_enabled: None
+) -> None:
+    """A code is used once: if it is refused, the same page cannot help anymore."""
+    result, manager = await start_guided(hass)
+    [page] = list(manager.all())
+    page.code = AUTH_CODE
+    fake_bticino.answer(token_status=400)
+
+    result = await submit(hass, result, page)
+    assert result["errors"] == {"base": "invalid_auth"}
+    [new_page] = list(manager.all())
+    assert new_page is not page and new_page.running
+    assert new_page.code is None
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+    assert list(manager.all()) == []
+
+
+async def test_a_network_problem_lets_the_same_login_be_retried(
+    hass: HomeAssistant, fake_bticino, socket_enabled: None
+) -> None:
+    """The code was not consumed: it is kept until Home Assistant is back online."""
+    result, manager = await start_guided(hass)
+    [page] = list(manager.all())
+    page.code = AUTH_CODE
+    fake_bticino.answer(token_error=aiohttp.ClientConnectionError("offline"))
+
+    result = await submit(hass, result, page)
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert [listed for listed in manager.all()] == [page]  # nothing was replaced
+    assert page.code == AUTH_CODE
+
+    fake_bticino.answer()
+    result = await submit(hass, result, page)
+    assert result["type"] == FlowResultType.SHOW_PROGRESS
+    assert fake_bticino.urls("POST")[0] == TOKEN_URL
+    result = await finish_registration(hass, result["flow_id"])
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert list(manager.all()) == []
+
+
+async def test_closing_the_dialog_closes_the_login_page(
+    hass: HomeAssistant, fake_bticino, socket_enabled: None
+) -> None:
+    """The page is not left open on the network until the user is back."""
+    result, manager = await start_guided(hass)
+    [page] = list(manager.all())
+
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+    assert not page.running
+    assert list(manager.all()) == []
+    # The port is free again.
+    again = await manager.async_start(flow_id="other", port=page.port)
+    assert again.running
+    await again.async_stop()
 
 
 async def test_guided_login_port_in_use(
     hass: HomeAssistant, fake_bticino, socket_enabled: None, login_port: int
 ) -> None:
-    assert await setup.async_setup_component(hass, "http", {})
+    result, manager = await start_guided(hass)
     taken = socket.socket()
     taken.bind(("0.0.0.0", 0))  # noqa: S104 - what the login page binds
     taken.listen(1)
     port = taken.getsockname()[1]
     try:
-        result = await choose(
-            hass, (await start_flow(hass))["flow_id"], LOGIN_METHOD_GUIDED
-        )
         # The default port is free; ask for the one that is taken.
         assert result["errors"] == {}
         assert login_port_of(result) == login_port
@@ -652,6 +748,7 @@ async def test_guided_login_port_in_use(
         assert result["type"] == FlowResultType.FORM
         assert result["errors"] == {"base": "port_in_use"}
         assert login_url_of(result) == ""
+        assert list(manager.all()) == []  # the page of the other port was closed
         # Another port works, and the link changes with it.
         free = free_port()
         result = await hass.config_entries.flow.async_configure(
@@ -660,9 +757,10 @@ async def test_guided_login_port_in_use(
         assert result["errors"] == {}
         assert login_port_of(result) == free
         hass.config_entries.flow.async_abort(result["flow_id"])
+        await hass.async_block_till_done()
+        assert list(manager.all()) == []
     finally:
         taken.close()
-    await stop_login_pages(hass)
 
 
 def login_port_of(result: FlowResult) -> int:

@@ -60,6 +60,8 @@ _REDIRECT_SCHEME = B2C_REDIRECT_URI.split("://", 1)[0].lower() + "://"
 # Headers that belong to one connection and must not be relayed.
 _DROP_REQUEST_HEADERS = {
     "host",
+    # Home Assistant asks only for the compressions it can undo itself.
+    "accept-encoding",
     "content-length",
     "connection",
     "keep-alive",
@@ -85,7 +87,18 @@ _DROP_RESPONSE_HEADERS = {
     "proxy-authenticate",
     "proxy-authorization",
     "www-authenticate",
+    # A rule of the HTTPS login domain, which does not apply to the local page.
+    "strict-transport-security",
 }
+# The session cookie of the local page, inside the Cookie header of a request.
+_LOGIN_COOKIE_RE = re.compile(rf"(?:^|;\s*){B2C_LOGIN_COOKIE}=[^;]*", re.IGNORECASE)
+
+
+def strip_login_cookie(header: str) -> str:
+    """Remove the cookie that opens the local page from what goes to BTicino."""
+    return _LOGIN_COOKIE_RE.sub("", header).strip("; ")
+
+
 # Cookie attributes that only make sense on the real HTTPS domain.
 _COOKIE_ATTRIBUTE_RE = re.compile(
     r"^\s*(domain\s*=|secure\b|samesite\s*=|partitioned\b)", re.IGNORECASE
@@ -180,6 +193,7 @@ class GuidedLogin:
         state: str,
         token: str,
         callback_base: str,
+        on_closed: Callable[[GuidedLogin], None] | None = None,
     ) -> None:
         """Create the login page; ``async_start`` opens the port."""
         self.hass = hass
@@ -187,6 +201,7 @@ class GuidedLogin:
         self.state = state
         self.token = token
         self._callback_base = callback_base.rstrip("/")
+        self._on_closed = on_closed
         self._session_cookie = secrets.token_urlsafe(24)
         self._runner: web.AppRunner | None = None
         self._expiry_cancel: Callable[[], None] | None = None
@@ -236,6 +251,8 @@ class GuidedLogin:
         runner, self._runner = self._runner, None
         if runner is not None:
             await runner.cleanup()
+        if self._on_closed is not None:
+            self._on_closed(self)
 
     def _allowed(self, request: web.Request) -> bool:
         state = request.query.get("state", "")
@@ -270,6 +287,12 @@ class GuidedLogin:
             if name.lower() in ("referer", "origin"):
                 forwarded = header_value.replace(local_origin, B2C_UPSTREAM)
             headers[name] = forwarded
+        if "Cookie" in headers:
+            # The session of the local page is not BTicino's business.
+            cookies = strip_login_cookie(headers["Cookie"])
+            del headers["Cookie"]
+            if cookies:
+                headers["Cookie"] = cookies
         headers["Host"] = B2C_BASE_DOMAIN
         headers["User-Agent"] = "Mozilla/5.0"
         body = await request.read() if request.can_read_body else None
@@ -329,7 +352,11 @@ class GuidedLogin:
     def _complete(self, location: str) -> web.Response:
         """BTicino sent the browser to the app scheme: take the code and go back."""
         result = parse_redirect(location)
-        if result is None or result.state != self.state:
+        if result is None or not result.code:
+            # No code came back: the login was refused or cancelled.
+            self.error = "login_rejected"
+            return _page(self.hass, "failed")
+        if result.state != self.state:
             self.error = "state_mismatch"
             return _page(self.hass, "failed")
         self.code = result.code
@@ -396,8 +423,8 @@ class GuidedLoginManager:
                 hass, allow_external=False, allow_cloud=False, require_ssl=False
             )
         except NoURLAvailableError:
-            port = getattr(hass.http, "server_address", None)
-            return f"http://{primary_local_ip()}:{port[1] if port else 8123}"
+            # No address of Home Assistant is known: its own address and port.
+            return f"http://{primary_local_ip()}:{hass.config.api.port}"
 
     async def async_start(self, *, flow_id: str, port: int) -> GuidedLogin:
         """Start a login page for a config flow."""
@@ -407,10 +434,16 @@ class GuidedLoginManager:
             state=secrets.token_hex(16),
             token=secrets.token_hex(16),
             callback_base=self._callback_base(),
+            on_closed=self._forget,
         )
         await login.async_start(port)
         self._logins[login.token] = login
         return login
+
+    @callback
+    def _forget(self, login: GuidedLogin) -> None:
+        """Drop a login page that closed, so nothing is kept about it."""
+        self._logins.pop(login.token, None)
 
     def pop(self, token: str) -> GuidedLogin | None:
         """Return the login of a one-time token, and forget it."""

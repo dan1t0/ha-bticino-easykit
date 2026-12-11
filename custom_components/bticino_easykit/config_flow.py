@@ -202,6 +202,12 @@ class BticinoConfigFlow(ConfigFlow, domain=DOMAIN):
 
     # --- Step 1: how to log in ------------------------------------------------
 
+    @callback
+    def async_remove(self) -> None:
+        """Close the temporary login page when the flow ends, however it ends."""
+        if self._login is not None and not self.hass.is_stopping:
+            self.hass.async_create_task(self._async_stop_login(), eager_start=True)
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -274,8 +280,31 @@ class BticinoConfigFlow(ConfigFlow, domain=DOMAIN):
                 port = DEFAULT_LOGIN_PORT
 
         login = self._login
-        restarted = login is None or login.port != port
-        if restarted:
+        # The page starts with the first display, and again when the port changes
+        # or the link is no longer usable: the form then shows the new link.
+        restarting = login is None or login.port != port
+        if login is not None and user_input is not None and not restarting:
+            dead_link = False
+            if login.error:
+                # BTicino did not come back to this page with the result.
+                failed = "login_rejected"
+                dead_link = True
+            elif login.code is not None:
+                failed = await self._async_exchange_code(login.code)
+                if failed is None:
+                    return await self._async_after_login()
+                # A code can be used once: if it was refused, log in again.
+                dead_link = failed == "invalid_auth"
+            elif not login.running:
+                # The page closed by itself: the ten minutes are over.
+                failed = "login_expired"
+                dead_link = True
+            else:
+                failed = "login_not_completed"
+            restarting = dead_link
+            errors["base"] = failed
+
+        if restarting:
             await self._async_stop_login()
             try:
                 login = self._login = await GuidedLoginManager.async_get(
@@ -284,20 +313,6 @@ class BticinoConfigFlow(ConfigFlow, domain=DOMAIN):
             except GuidedLoginError:
                 errors["base"] = "port_in_use"
                 login = None
-
-        # After a page was just started (first display, or the user changed the
-        # port) there is nothing to collect yet: the form is shown with its link.
-        if login is not None and user_input is not None and not restarted:
-            failed: str | None
-            if login.error:
-                failed = "login_rejected"
-            elif login.code is None:
-                failed = "login_not_completed"
-            else:
-                failed = await self._async_exchange_code(login.code)
-                if failed is None:
-                    return await self._async_after_login()
-            errors["base"] = failed
 
         return self.async_show_form(
             step_id=self._step_id("guided"),
@@ -429,7 +444,7 @@ class BticinoConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_show_progress(
                 step_id="register",
                 progress_action="register",
-                progress_task=self.hass.async_create_task_internal(
+                progress_task=self.hass.async_create_task(
                     self._async_register(), eager_start=True
                 ),
             )

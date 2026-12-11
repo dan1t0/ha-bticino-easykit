@@ -11,7 +11,7 @@
         },
         "menu_option_descriptions": {
           "manual": "Works everywhere. After the login, paste back the address shown by the browser.",
-          "guided": "Home Assistant serves the login page on your home network for a few minutes. It needs the login port to be reachable, which is automatic on Home Assistant OS, Supervised and Core."
+          "guided": "Home Assistant serves the login page on your home network, without encryption, for a few minutes. Your devices must be able to reach that port on the computer that runs Home Assistant."
         }
       },
       "manual": {
@@ -26,7 +26,7 @@
       },
       "guided": {
         "title": "Guided login",
-        "description": "1. Open the [BTicino login page]({login_url}) from a device on your home network.\n2. Log in with the same account as the Door Entry EASYKIT app.\n3. Home Assistant catches the result by itself and this dialog continues automatically. The page stays available for {valid_minutes} minutes.\n\nNote: the login page is served by Home Assistant over your home network, without encryption.",
+        "description": "1. Open the [BTicino login page]({login_url}) from a device on your home network.\n2. Log in with the same account as the Door Entry EASYKIT app.\n3. Home Assistant catches the result by itself and this dialog continues automatically. The page stays available for {valid_minutes} minutes.\n\nWarning: this page is not encrypted. Your BTicino password crosses your home network unencrypted, so use it only on a network you trust.",
         "data": {
           "login_port": "Port of the login page"
         },
@@ -43,7 +43,7 @@
         },
         "menu_option_descriptions": {
           "manual": "Works everywhere. After the login, paste back the address shown by the browser.",
-          "guided": "Home Assistant serves the login page on your home network for a few minutes. It needs the login port to be reachable, which is automatic on Home Assistant OS, Supervised and Core."
+          "guided": "Home Assistant serves the login page on your home network, without encryption, for a few minutes. Your devices must be able to reach that port on the computer that runs Home Assistant."
         }
       },
       "reauth_manual": {
@@ -58,7 +58,7 @@
       },
       "reauth_guided": {
         "title": "Guided login",
-        "description": "1. Open the [BTicino login page]({login_url}) from a device on your home network.\n2. Log in with the same account as the Door Entry EASYKIT app.\n3. Home Assistant catches the result by itself and this dialog continues automatically. The page stays available for {valid_minutes} minutes.\n\nNote: the login page is served by Home Assistant over your home network, without encryption.",
+        "description": "1. Open the [BTicino login page]({login_url}) from a device on your home network.\n2. Log in with the same account as the Door Entry EASYKIT app.\n3. Home Assistant catches the result by itself and this dialog continues automatically. The page stays available for {valid_minutes} minutes.\n\nWarning: this page is not encrypted. Your BTicino password crosses your home network unencrypted, so use it only on a network you trust.",
         "data": {
           "login_port": "Port of the login page"
         },
@@ -87,6 +87,9 @@
       "invalid_auth": "The login could not be completed. Try again.",
       "cannot_connect": "Could not reach the BTicino service. Check the connection to the Internet and try again.",
       "login_not_completed": "The login is not finished yet. Open the link, log in on the BTicino page, then come back here.",
+      "login_expired": {
+        "message": "The link is no longer valid: too much time has passed. Use the new link shown here."
+      },
       "port_in_use": "This port is already in use on your system. Enter another port and submit again."
     },
     "abort": {
