@@ -249,6 +249,20 @@ async def test_two_calls_one_after_the_other(
     assert history[ATTR_UNSEEN_CALLS] == 2
 
 
+async def test_the_ring_is_the_standard_doorbell_event(
+    hass: HomeAssistant, started_entry
+) -> None:
+    """Home Assistant requires the standard type from every doorbell entity."""
+    from homeassistant.components.event import DoorbellEventType
+
+    assert EVENT_RING == DoorbellEventType.RING
+    types = entity_of(hass, EVENT).event_types
+    assert types[0] == DoorbellEventType.RING
+    assert set(types) == {EVENT_RING, EVENT_MISSED_CALL, EVENT_ANSWERED_ELSEWHERE}
+    # The attribute names of the event are the ones Home Assistant documents.
+    assert hass.states.get(EVENT).attributes["event_types"] == list(types)
+
+
 async def test_connectivity_sensor_follows_the_listener(
     hass: HomeAssistant, started_entry, sip_server
 ) -> None:

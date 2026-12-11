@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from homeassistant.components.event import EventDeviceClass, EventEntity
+from homeassistant.components.event import (
+    DoorbellEventType,
+    EventDeviceClass,
+    EventEntity,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import EVENT_ANSWERED_ELSEWHERE, EVENT_MISSED_CALL, EVENT_RING
+from .const import EVENT_ANSWERED_ELSEWHERE, EVENT_MISSED_CALL
 from .coordinator import BticinoEntry, BticinoHub
 from .entity import BticinoEntityBase
 
@@ -19,7 +23,9 @@ class BticinoCallEvent(BticinoEntityBase, EventEntity):
     _attr_device_class = EventDeviceClass.DOORBELL
     _attr_translation_key = "call"
     _attr_event_types: ClassVar[list[str]] = [
-        EVENT_RING,
+        # A doorbell must support the standard type "ring": one automation then
+        # works for every doorbell, whatever the integration.
+        DoorbellEventType.RING,
         EVENT_MISSED_CALL,
         EVENT_ANSWERED_ELSEWHERE,
     ]

@@ -143,11 +143,6 @@
     "event": {
       "call": {
         "name": "Call",
-        "state": {
-          "ring": "Ringing",
-          "missed_call": "Missed call",
-          "answered_elsewhere": "Answered on another device"
-        },
         "state_attributes": {
           "event_type": {
             "name": "Event type",
@@ -156,9 +151,6 @@
               "missed_call": "Missed call",
               "answered_elsewhere": "Answered on another device"
             }
-          },
-          "time": {
-            "name": "Time"
           }
         }
       }

@@ -143,11 +143,6 @@
     "event": {
       "call": {
         "name": "Llamada",
-        "state": {
-          "ring": "Llamada",
-          "missed_call": "Llamada perdida",
-          "answered_elsewhere": "Respondida en otro aparato"
-        },
         "state_attributes": {
           "event_type": {
             "name": "Tipo de evento",
@@ -156,9 +151,6 @@
               "missed_call": "Llamada perdida",
               "answered_elsewhere": "Respondida en otro aparato"
             }
-          },
-          "time": {
-            "name": "Hora"
           }
         }
       }

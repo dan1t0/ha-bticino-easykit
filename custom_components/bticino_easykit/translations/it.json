@@ -143,11 +143,6 @@
     "event": {
       "call": {
         "name": "Chiamata",
-        "state": {
-          "ring": "Squillo",
-          "missed_call": "Chiamata persa",
-          "answered_elsewhere": "Risposto da un altro apparecchio"
-        },
         "state_attributes": {
           "event_type": {
             "name": "Tipo di evento",
@@ -156,9 +151,6 @@
               "missed_call": "Chiamata persa",
               "answered_elsewhere": "Risposto da un altro apparecchio"
             }
-          },
-          "time": {
-            "name": "Ora"
           }
         }
       }
