@@ -1,14 +1,24 @@
 {
-  "domain": "bticino_easykit",
-  "name": "BTicino EASYKIT",
-  "after_dependencies": ["stream"],
-  "categories": ["security_safety.doorbells_intercoms", "security_safety.cameras"],
-  "codeowners": ["@dan1t0"],
+  "after_dependencies": [
+    "http",
+    "stream"
+  ],
+  "categories": [
+    "security_safety.doorbells_intercoms",
+    "security_safety.cameras"
+  ],
+  "codeowners": [
+    "@dan1t0"
+  ],
   "config_flow": true,
-  "connectivity": ["cloud"],
+  "connectivity": [
+    "cloud"
+  ],
   "documentation": "https://github.com/dan1t0/ha-bticino-easykit#readme",
+  "domain": "bticino_easykit",
   "integration_type": "device",
   "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/dan1t0/ha-bticino-easykit/issues",
+  "name": "BTicino EASYKIT",
   "version": "0.1.0"
 }

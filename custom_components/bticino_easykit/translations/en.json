@@ -87,9 +87,7 @@
       "invalid_auth": "The login could not be completed. Try again.",
       "cannot_connect": "Could not reach the BTicino service. Check the connection to the Internet and try again.",
       "login_not_completed": "The login is not finished yet. Open the link, log in on the BTicino page, then come back here.",
-      "login_expired": {
-        "message": "The link is no longer valid: too much time has passed. Use the new link shown here."
-      },
+      "login_expired": "The link is no longer valid: too much time has passed. Use the new link shown here.",
       "port_in_use": "This port is already in use on your system. Enter another port and submit again."
     },
     "abort": {

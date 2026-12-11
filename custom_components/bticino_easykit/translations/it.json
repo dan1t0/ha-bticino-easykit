@@ -87,9 +87,7 @@
       "invalid_auth": "Impossibile completare l'accesso. Riprova.",
       "cannot_connect": "Impossibile raggiungere il servizio BTicino. Controlla la connessione a Internet e riprova.",
       "login_not_completed": "L'accesso non è ancora terminato. Apri il collegamento, accedi dalla pagina BTicino, poi torna qui.",
-      "login_expired": {
-        "message": "Il collegamento non è più valido: è passato troppo tempo. Usa il nuovo collegamento mostrato qui."
-      },
+      "login_expired": "Il collegamento non è più valido: è passato troppo tempo. Usa il nuovo collegamento mostrato qui.",
       "port_in_use": "Questa porta è già in uso sul tuo sistema. Indica un'altra porta e invia di nuovo."
     },
     "abort": {
