@@ -116,6 +116,15 @@ def frame_is_valid(frame: Any) -> bool:
     return float(luminance.std()) >= UNIFORM_FRAME_DEVIATION
 
 
+def pyav_available() -> bool:
+    """Return whether PyAV is there.
+
+    PyAV is what Home Assistant ships for its "stream" integration; it decodes
+    the video of the entrance panel. Without it everything else keeps working.
+    """
+    return find_spec("av") is not None
+
+
 def encode_frame(frame: Any) -> bytes | None:
     """Encode a decoded video frame to JPEG (blocking, run outside the loop)."""
     try:

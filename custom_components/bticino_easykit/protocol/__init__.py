@@ -41,7 +41,7 @@ from .sip import (
     parse_sip_message,
 )
 from .srtp import SrtpDecryptor, derive_session_keys
-from .video import VideoController, VideoStream, decode_keyframe
+from .video import VideoController, VideoStream, decode_keyframe, pyav_available
 
 __all__ = [
     "AccessUnit",
@@ -78,4 +78,5 @@ __all__ = [
     "generate_private_key_pem",
     "parse_sdp",
     "parse_sip_message",
+    "pyav_available",
 ]

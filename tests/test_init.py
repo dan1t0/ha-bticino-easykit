@@ -485,3 +485,40 @@ async def test_no_secret_is_stored_outside_the_config_entry(
         assert ACCESS_TOKEN not in text, storage_key
     history = hass_storage[key]["data"]
     assert history["calls"][0]["photo"].startswith("/9")  # base64 of 0xFF 0xD8
+
+
+async def test_without_pyav_the_integration_works_and_says_so(
+    hass: HomeAssistant, sip_patch, monkeypatch
+) -> None:
+    """No video and no photo without PyAV, and a repair explains it; the rest
+    of the door entry system keeps working."""
+    monkeypatch.setattr(
+        "custom_components.bticino_easykit.coordinator.pyav_available", lambda: False
+    )
+    entry = add_entry(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await registered(sip_patch)
+    issue_id = f"video_unavailable_{entry.entry_id}"
+
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue is not None and issue.severity is ir.IssueSeverity.WARNING
+    assert issue.translation_key == "video_unavailable"
+    assert issue.is_fixable is False
+    assert issue.config_entry_id == entry.entry_id
+
+    # Rings still work.
+    sip_patch.push(sip_patch.invite("call-1"))
+    await eventually(lambda: len(entry.runtime_data.calls) == 1)
+    assert hass.states.get("binary_sensor.test_home_ringing").state == "on"
+
+    # PyAV is back after a restart of Home Assistant: the repair goes away.
+    monkeypatch.setattr(
+        "custom_components.bticino_easykit.coordinator.pyav_available", lambda: True
+    )
+    await hass.config_entries.async_reload(entry.entry_id)
+    # Two registrations before the reload, two after it.
+    await registered(sip_patch, 4)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+    assert entry.runtime_data.connected
+    await hass.config_entries.async_unload(entry.entry_id)

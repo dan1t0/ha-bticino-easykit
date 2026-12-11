@@ -112,6 +112,7 @@ from .protocol import (
     certificate_pem,
     const as protocol_const,
     generate_private_key_pem,
+    pyav_available,
 )
 from .protocol.auth import REFRESH_SKEW
 from .protocol.exceptions import BticinoApiError, BticinoAuthError
@@ -269,6 +270,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
         self._save_handle: asyncio.Task[None] | None = None
         self._closed = False
         self._issue_id = f"cannot_connect_{entry.entry_id}"
+        self._video_issue_id = f"video_unavailable_{entry.entry_id}"
         # Timer handles
         self._ring_off_cancel: Callable[[], None] | None = None
         self._call_progress_cancel: Callable[[], None] | None = None
@@ -403,7 +405,24 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
 
         self._async_schedule_token_refresh()
         self._schedule_certificate_renewal()
+        self._async_check_video_support()
         self.async_set_updated_data(self._maintenance_data())
+
+    @callback
+    def _async_check_video_support(self) -> None:
+        """Without PyAV there is no video and no photo: say so, once."""
+        async_delete_issue(self.hass, DOMAIN, self._video_issue_id)
+        if not pyav_available():
+            async_create_issue(
+                self.hass,
+                DOMAIN,
+                self._video_issue_id,
+                config_entry_id=self.entry.entry_id,
+                is_fixable=False,
+                issue_domain=DOMAIN,
+                severity=IssueSeverity.WARNING,
+                translation_key="video_unavailable",
+            )
 
     async def async_close(self) -> None:
         """Disconnect and cancel everything."""

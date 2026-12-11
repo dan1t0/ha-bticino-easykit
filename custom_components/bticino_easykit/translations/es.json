@@ -232,6 +232,10 @@
     "cannot_connect": {
       "title": "No se puede contactar con el servicio de BTicino",
       "description": "Home Assistant perdió la conexión con el servicio de BTicino y sigue reintentándolo. Mientras tanto no se detectan las llamadas.\n\nÚltimo error: {error}"
+    },
+    "video_unavailable": {
+      "title": "No hay vídeo del videoportero",
+      "description": "Home Assistant no puede cargar PyAV, que decodifica el vídeo de la pulsantiera. Los timbres, el historial de llamadas y la apertura del portón y de la puerta siguen funcionando, pero no hay vídeo en directo ni fotos.\n\nReinicia Home Assistant, o vuelve a instalar los requisitos de la integración «stream», y el aviso desaparece solo."
     }
   }
 }

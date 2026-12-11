@@ -232,6 +232,10 @@
     "cannot_connect": {
       "title": "Cannot reach the BTicino service",
       "description": "Home Assistant lost the connection to the BTicino service and keeps retrying. Calls are not detected meanwhile.\n\nLast error: {error}"
+    },
+    "video_unavailable": {
+      "title": "No video from the door entry system",
+      "description": "Home Assistant cannot load PyAV, which decodes the video of the entrance panel. Rings, the call history and opening the gate and the door keep working, but there is no live video and no photo.\n\nRestart Home Assistant, or reinstall the requirements of the \"stream\" integration, and the repair goes away by itself."
     }
   }
 }
