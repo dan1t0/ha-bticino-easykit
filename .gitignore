@@ -10,3 +10,10 @@ plant.json
 __pycache__/
 .DS_Store
 Thumbs.db
+
+# Python
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.hass/

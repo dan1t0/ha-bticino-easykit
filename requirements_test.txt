@@ -3,3 +3,7 @@ pytest-homeassistant==2026.12.2
 # PyAV and NumPy: what Home Assistant installs for its "stream" integration.
 av==19.0.2
 numpy==2.3.2
+# PyTurboJPEG: what Home Assistant installs for its "camera" entity platform.
+PyTurboJPEG==1.8.3
+# A test that never finishes is a failed test.
+pytest-timeout==2.4.0

@@ -11,6 +11,7 @@ store.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+import json
 import re
 import secrets
 from typing import Any
@@ -79,7 +80,7 @@ class BticinoApiClient:
         self._token_provider = token_provider
 
     async def _request(
-        self, method: str, path: str, *, json: dict[str, Any] | None = None
+        self, method: str, path: str, *, json_body: dict[str, Any] | None = None
     ) -> Any:
         token = await self._token_provider()
         headers = {
@@ -93,7 +94,7 @@ class BticinoApiClient:
             async with self._session.request(
                 method,
                 f"{API_BASE_URL}{path}",
-                json=json,
+                json=json_body,
                 headers=headers,
                 timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
             ) as response:
@@ -131,8 +132,8 @@ class BticinoApiClient:
     async def _get(self, path: str) -> Any:
         return await self._request("GET", path)
 
-    async def _post(self, path: str, json: dict[str, Any]) -> Any:
-        return await self._request("POST", path, json=json)
+    async def _post(self, path: str, json_body: dict[str, Any]) -> Any:
+        return await self._request("POST", path, json_body=json_body)
 
     # --- Plants and modules --------------------------------------------------
 

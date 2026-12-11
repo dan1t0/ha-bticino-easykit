@@ -30,6 +30,9 @@ _CONTENT_LENGTH_RE = re.compile(
 _DIGEST_PARAM_RE = re.compile(
     r'([a-zA-Z][a-zA-Z0-9_-]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,]+))'
 )
+# RFC 3261: the compact form of CSeq is the sequence number itself (1 to 9).
+_COMPACT_CSEQ = frozenset("123456789")
+
 _TAG_RE = re.compile(r"tag=([^\s;>]+)")
 _URI_PARAM_RE = re.compile(r"<([^>]+)>")
 
@@ -202,6 +205,10 @@ def parse_sip_message(raw: bytes) -> SipMessage | None:
     lines = head.decode("utf-8", "replace").split("\r\n")
     first = lines[0].strip()
 
+    length_match = _CONTENT_LENGTH_RE.search(head)
+    if length_match is not None:
+        # Trust Content-Length: whatever follows the message is not part of it.
+        body = body[: int(length_match[1])]
     message = SipMessage(body=body)
     if match := _STATUS_LINE_RE.match(first):
         message.status = int(match[1])
@@ -225,6 +232,9 @@ def parse_sip_message(raw: bytes) -> SipMessage | None:
         if not colon:
             continue
         key = name.strip().lower()
+        if key in _COMPACT_CSEQ:
+            # Compact form of CSeq: a single digit, the number itself.
+            key, value = "cseq", f"{key} {value.strip()}"
         key = _COMPACT_HEADERS.get(key, key)
         message.headers.setdefault(key, []).append(value.strip())
         current_name = key
@@ -397,6 +407,12 @@ class SdpMedia:
             if attr_name.lower() == name.lower():
                 return value
         return None
+
+    def has_attribute(self, name: str) -> bool:
+        """Return whether the flag attribute is present (``a=recvonly``)."""
+        return any(
+            attr_name.lower() == name.lower() for attr_name, _value in self.attributes
+        )
 
     def rtpmap(self, payload_type: str) -> str | None:
         """Return ``codec/clock`` of a payload type, from ``a=rtpmap``."""

@@ -18,11 +18,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
-import contextlib
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import logging
 import re
+from typing import Any
 
 from .const import (
     SIP_DOMAIN,
@@ -122,35 +123,24 @@ class IncomingCall:
         self.response_sent = True
 
 
-async def _noop() -> None:
-    """Do nothing."""
+type Callback = Callable[..., Awaitable[None]]
+"""An asynchronous callback of the listener."""
 
 
-def _noop_call(_call: IncomingCall) -> Awaitable[None]:
-    """Do nothing with a call."""
-    return _noop()
-
-
-def _noop_str(_call_id: str) -> Awaitable[None]:
-    """Do nothing with a call id."""
-    return _noop()
-
-
-def _noop_str2(_call_id: str, _method: str) -> Awaitable[None]:
-    """Do nothing with a call id and a method."""
-    return _noop()
+async def _noop(*_args: Any) -> None:
+    """Do nothing, whatever the event."""
 
 
 @dataclass(slots=True)
 class SipListenerCallbacks:
     """What the listener reports back. Every member is optional."""
 
-    on_registered: Callable[[], Awaitable[None]] = field(default=lambda: _noop())
-    on_disconnected: Callable[[], Awaitable[None]] = field(default=lambda: _noop())
-    on_invite: Callable[[IncomingCall], Awaitable[None]] = field(default=_noop_call)
-    on_call_answered: Callable[[str], Awaitable[None]] = field(default=_noop_str)
-    on_call_missed: Callable[[str], Awaitable[None]] = field(default=_noop_str)
-    on_call_ended: Callable[[str, str], Awaitable[None]] = field(default=_noop_str2)
+    on_registered: Callback = _noop
+    on_disconnected: Callback = _noop
+    on_invite: Callback = _noop
+    on_call_answered: Callback = _noop
+    on_call_missed: Callback = _noop
+    on_call_ended: Callback = _noop
 
 
 class SipListener:
@@ -225,7 +215,7 @@ class SipListener:
         self._close_connection()
         for task in (self._register_task, self._keepalive_task, self._task):
             if task is not None:
-                with contextlib.suppress(asyncio.CancelledError, Exception):
+                with suppress(asyncio.CancelledError, Exception):
                     await task
         self._register_task = self._keepalive_task = self._task = None
 
@@ -246,7 +236,7 @@ class SipListener:
             if self._stopping:
                 break
             if was_registered:
-                await self._safe(self._callbacks.on_disconnected())
+                await self._run_callback(self._callbacks.on_disconnected)
             self.reconnect_attempts += 1
             await asyncio.sleep(delay)
             delay = min(delay * 1.5, MAX_RECONNECT_DELAY)
@@ -270,23 +260,31 @@ class SipListener:
         if sockname:
             self._local_ip, self._local_port = sockname[0], sockname[1]
         self._framer.reset()
+        # Read first: the REGISTER below waits for a response that only the
+        # read loop can deliver.
+        read_task = asyncio.create_task(
+            self._read_loop(reader), name="bticino-sip-reader"
+        )
         try:
             await self._register()
         except BaseException:
+            read_task.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await read_task
             self._close_connection()
             raise
         self._registered = True
         self.reconnect_attempts = 0
         self.last_error = None
-        await self._safe(self._callbacks.on_registered())
+        await self._run_callback(self._callbacks.on_registered)
         if self._keepalive_task is None:
             self._keepalive_task = asyncio.create_task(
                 self._keepalive_loop(), name="bticino-sip-keepalive"
             )
         try:
-            await self._read_loop(reader)
+            await read_task
         finally:
-            self._registered = False
+            read_task.cancel()
 
     async def _read_loop(self, reader: asyncio.StreamReader) -> None:
         while not self._stopping:
@@ -427,7 +425,7 @@ class SipListener:
             self._send(build_response(200, "OK", message, to_tag=self._local_tag))
             call_id = message.call_id or ""
             self._calls.pop(call_id, None)
-            await self._safe(self._callbacks.on_call_ended(call_id, "BYE"))
+            await self._run_callback(self._callbacks.on_call_ended, call_id, "BYE")
             return
 
         if method == "CANCEL":
@@ -450,10 +448,10 @@ class SipListener:
             )
         reason = message.header("reason") or ""
         if _ANSWERED_ELSEWHERE_RE.search(reason):
-            await self._safe(self._callbacks.on_call_answered(call_id, reason))
+            await self._run_callback(self._callbacks.on_call_answered, call_id, reason)
         else:
-            await self._safe(self._callbacks.on_call_missed(call_id, reason))
-        await self._safe(self._callbacks.on_call_ended(call_id, "CANCEL"))
+            await self._run_callback(self._callbacks.on_call_missed, call_id, reason)
+        await self._run_callback(self._callbacks.on_call_ended, call_id, "CANCEL")
 
     async def _handle_invite(self, message: SipMessage) -> None:
         call_id = message.call_id or random_call_id()
@@ -473,7 +471,7 @@ class SipListener:
         while len(self._calls) > MAX_TRACKED_CALLS:
             self._calls.pop(next(iter(self._calls)))
 
-        await self._safe(self._callbacks.on_invite(call))
+        await self._run_callback(self._callbacks.on_invite, call)
 
         if not call.response_sent:
             # Default answer, as the library does; the callback may have sent a
@@ -493,12 +491,12 @@ class SipListener:
         writer, self._writer = self._writer, None
         self._calls.clear()
         if writer is not None:
-            with contextlib.suppress(Exception):
+            with suppress(Exception):
                 writer.close()
 
-    async def _safe(self, awaitable: Awaitable[None]) -> None:
+    async def _run_callback(self, callback: Callback, *args: Any) -> None:
         """Run a callback; a failing callback must not take the listener down."""
         try:
-            await awaitable
+            await callback(*args)
         except Exception:
             _LOGGER.exception("Unexpected error in a SIP listener callback")

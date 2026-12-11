@@ -60,7 +60,8 @@ class H264Depacketizer:
         header_length = rtp_header_length(packet)
         if header_length is None or len(packet) <= header_length:
             return []
-        marker = bool(packet[0] & 0x80)
+        # The marker bit is the top bit of the payload-type byte.
+        marker = bool(packet[1] & 0x80)
         seq = int.from_bytes(packet[2:4], "big")
         timestamp = packet[4:8]
 
@@ -101,6 +102,10 @@ class H264Depacketizer:
             # An access unit delimiter starts a new picture.
             return self._flush()
         elif 1 <= nal_type <= 23:
+            if nal_type == _NAL_SLICE_IDR and len(nalu) < 64:
+                # A bogus or tiny IDR slice (a dummy probe packet): ignored,
+                # as the library does.
+                return None
             unit = None
             if self._pending and self._pending_timestamp != timestamp:
                 # No marker bit: a new timestamp also starts a new picture.
@@ -122,7 +127,10 @@ class H264Depacketizer:
         self._pending = []
         self._pending_idr = False
         self._pending_timestamp = None
-        if is_idr and self._sps is not None and self._pps is not None:
+        if is_idr:
+            if self._sps is None or self._pps is None:
+                # Cannot be decoded on its own: ignored, as the library does.
+                return None
             parts = [
                 ANNEX_B_START_CODE + self._sps,
                 ANNEX_B_START_CODE + self._pps,

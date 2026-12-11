@@ -29,6 +29,8 @@ class BticinoButtonDescription(ButtonEntityDescription):
     """A button whose action runs on the hub."""
 
     press_fn: Callable[[BticinoHub], Awaitable[None]]
+    # Ask the user for a confirmation before pressing.
+    confirmation: bool | None = None
 
 
 BUTTONS = (
@@ -70,6 +72,7 @@ class BticinoButton(BticinoEntityBase, ButtonEntity):
         super().__init__(hub, unique_suffix=description.key)
         self.entity_description = description
         self._attr_translation_placeholders = translation_placeholders
+        self._attr_confirmation = description.confirmation
 
     async def async_press(self) -> None:
         """Run the action on the hub."""

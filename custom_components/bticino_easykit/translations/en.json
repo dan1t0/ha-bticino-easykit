@@ -1,0 +1,241 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "BTicino EASYKIT",
+        "description": "Choose how to reach the BTicino login page. Either way you log in on the official BTicino page with the account of the Door Entry EASYKIT app. Home Assistant never sees your password.",
+        "menu_options": {
+          "manual": "Log in on the BTicino page (recommended)",
+          "guided": "Guided login from Home Assistant"
+        },
+        "menu_option_descriptions": {
+          "manual": "Works everywhere. After the login, paste back the address shown by the browser.",
+          "guided": "Home Assistant serves the login page on your home network for a few minutes. It needs the login port to be reachable, which is automatic on Home Assistant OS, Supervised and Core."
+        }
+      },
+      "manual": {
+        "title": "Log in to BTicino",
+        "description": "1. Open the [BTicino login page]({login_url}) in a new tab.\n2. Log in with the same account as the Door Entry EASYKIT app.\n3. When the login is done, the browser cannot open the Door Entry app and shows an error page. Copy the whole address from the address bar.\n4. Paste it below.",
+        "data": {
+          "redirect_url": "Address after the login"
+        },
+        "data_description": {
+          "redirect_url": "It starts with `com.legrandgroup.diy`."
+        }
+      },
+      "guided": {
+        "title": "Guided login",
+        "description": "1. Open the [BTicino login page]({login_url}) from a device on your home network.\n2. Log in with the same account as the Door Entry EASYKIT app.\n3. Home Assistant catches the result by itself and this dialog continues automatically. The page stays available for {valid_minutes} minutes.\n\nNote: the login page is served by Home Assistant over your home network, without encryption.",
+        "data": {
+          "login_port": "Port of the login page"
+        },
+        "data_description": {
+          "login_port": "Change it only if this port is already in use on your system."
+        }
+      },
+      "reauth": {
+        "title": "Log in to BTicino again",
+        "description": "The BTicino login of this integration expired. Choose how to log in again. Your devices and settings are kept.",
+        "menu_options": {
+          "manual": "Log in on the BTicino page (recommended)",
+          "guided": "Guided login from Home Assistant"
+        },
+        "menu_option_descriptions": {
+          "manual": "Works everywhere. After the login, paste back the address shown by the browser.",
+          "guided": "Home Assistant serves the login page on your home network for a few minutes. It needs the login port to be reachable, which is automatic on Home Assistant OS, Supervised and Core."
+        }
+      },
+      "reauth_manual": {
+        "title": "Log in to BTicino again",
+        "description": "1. Open the [BTicino login page]({login_url}) in a new tab.\n2. Log in with the same account as the Door Entry EASYKIT app.\n3. When the login is done, the browser cannot open the Door Entry app and shows an error page. Copy the whole address from the address bar.\n4. Paste it below.",
+        "data": {
+          "redirect_url": "Address after the login"
+        },
+        "data_description": {
+          "redirect_url": "It starts with `com.legrandgroup.diy`."
+        }
+      },
+      "reauth_guided": {
+        "title": "Guided login",
+        "description": "1. Open the [BTicino login page]({login_url}) from a device on your home network.\n2. Log in with the same account as the Door Entry EASYKIT app.\n3. Home Assistant catches the result by itself and this dialog continues automatically. The page stays available for {valid_minutes} minutes.\n\nNote: the login page is served by Home Assistant over your home network, without encryption.",
+        "data": {
+          "login_port": "Port of the login page"
+        },
+        "data_description": {
+          "login_port": "Change it only if this port is already in use on your system."
+        }
+      },
+      "plant": {
+        "title": "Choose the door entry system",
+        "description": "Your BTicino account has more than one door entry system. Which one should Home Assistant use?",
+        "data": {
+          "plant": "Door entry system"
+        }
+      },
+      "register": {
+        "title": "BTicino EASYKIT"
+      }
+    },
+    "progress": {
+      "register": "Registering Home Assistant on your BTicino system. This takes a few seconds."
+    },
+    "error": {
+      "invalid_redirect_url": "This is not the address of the page after the login. Copy the whole address from the address bar of the browser.",
+      "login_rejected": "BTicino refused the login. Try again, with the same account as the Door Entry EASYKIT app.",
+      "state_mismatch": "This address belongs to another login attempt. Use the link shown in this dialog and try again.",
+      "invalid_auth": "The login could not be completed. Try again.",
+      "cannot_connect": "Could not reach the BTicino service. Check the connection to the Internet and try again.",
+      "login_not_completed": "The login is not finished yet. Open the link, log in on the BTicino page, then come back here.",
+      "port_in_use": "This port is already in use on your system. Enter another port and submit again."
+    },
+    "abort": {
+      "already_configured": "This door entry system is already configured.",
+      "already_in_progress": "This door entry system is already being set up.",
+      "reauth_successful": "The BTicino login was renewed.",
+      "reauth_failed": "The BTicino login could not be renewed.",
+      "unique_id_mismatch": "This BTicino account does not own the configured door entry system.",
+      "no_plants": "This BTicino account has no door entry system. Pair it first with the Door Entry EASYKIT app, then try again.",
+      "cannot_connect": "Could not reach the BTicino service. Check the connection to the Internet and try again.",
+      "invalid_auth": "The login could not be completed. Try again.",
+      "plant_not_accessible": "The door entry system of this integration is not in this BTicino account. Log in with the account that owns it.",
+      "registration_failed": "Home Assistant could not be registered on your BTicino system. Try again in a few minutes. ({error})"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "BTicino EASYKIT settings",
+        "description": "The video and the photos use the camera of the entrance panel.",
+        "data": {
+          "camera_index": "Camera channel",
+          "snapshot_on_ring": "Photo when somebody rings",
+          "ring_preview": "Video preview while ringing",
+          "sip_ca_certificate": "Extra CA certificate (advanced)"
+        },
+        "data_description": {
+          "camera_index": "1 is the main camera of the entrance panel. Change it only if your system has a second camera.",
+          "snapshot_on_ring": "A photo is taken after each ring and kept in the call history.",
+          "ring_preview": "Experimental: ask for the video of the entrance panel while it is still ringing, like the app does.",
+          "sip_ca_certificate": "Leave it empty. It is only needed if BTicino changes the certificate authority of its SIP service."
+        }
+      }
+    },
+    "error": {
+      "invalid_certificate": "This is not a valid PEM certificate."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "ringing": {
+        "name": "Ringing"
+      },
+      "call_in_progress": {
+        "name": "Call in progress"
+      },
+      "connected": {
+        "name": "Connected to BTicino"
+      }
+    },
+    "event": {
+      "call": {
+        "name": "Call",
+        "state": {
+          "ring": "Ringing",
+          "missed_call": "Missed call",
+          "answered_elsewhere": "Answered on another device"
+        },
+        "state_attributes": {
+          "event_type": {
+            "name": "Event type",
+            "state": {
+              "ring": "Ringing",
+              "missed_call": "Missed call",
+              "answered_elsewhere": "Answered on another device"
+            }
+          },
+          "time": {
+            "name": "Time"
+          }
+        }
+      }
+    },
+    "sensor": {
+      "last_call": {
+        "name": "Last call"
+      },
+      "last_snapshot": {
+        "name": "Last snapshot"
+      },
+      "call_history": {
+        "name": "Call history",
+        "state_attributes": {
+          "calls": {
+            "name": "Calls"
+          },
+          "unseen_calls": {
+            "name": "Unseen calls"
+          }
+        }
+      },
+      "token_expires": {
+        "name": "Login expires"
+      },
+      "certificate_expires": {
+        "name": "Certificate expires"
+      }
+    },
+    "camera": {
+      "snapshot": {
+        "name": "Snapshot"
+      },
+      "history_photo": {
+        "name": "Call history photo"
+      },
+      "live": {
+        "name": "Live video"
+      }
+    },
+    "button": {
+      "take_snapshot": {
+        "name": "Take snapshot"
+      },
+      "mark_calls_seen": {
+        "name": "Mark all calls as seen"
+      },
+      "clear_history": {
+        "name": "Clear call history"
+      },
+      "open_lock": {
+        "name": "Open {lock_name}"
+      }
+    },
+    "select": {
+      "history_entry": {
+        "name": "Call history entry"
+      }
+    },
+    "switch": {
+      "ring_preview": {
+        "name": "Video preview while ringing"
+      }
+    }
+  },
+  "exceptions": {
+    "snapshot_failed": {
+      "message": "Could not take a photo. The entrance panel may be busy or unreachable."
+    },
+    "open_failed": {
+      "message": "The door opening command could not be sent."
+    },
+    "no_camera": {
+      "message": "This door entry system has no camera."
+    }
+  },
+  "issues": {
+    "cannot_connect": {
+      "title": "Cannot reach the BTicino service",
+      "description": "Home Assistant lost the connection to the BTicino service and keeps retrying. Calls are not detected meanwhile.\n\nLast error: {error}"
+    }
+  }
+}

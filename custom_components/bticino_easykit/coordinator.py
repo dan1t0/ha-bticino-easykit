@@ -104,6 +104,7 @@ from .protocol import (
     certificate_expiry,
     certificate_matches_key,
     certificate_pem,
+    const as protocol_const,
     generate_private_key_pem,
 )
 from .protocol.api import check_id
@@ -196,16 +197,21 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
         session = async_get_clientsession(hass)
         self.auth = BticinoAuth(session)
         self.api = BticinoApiClient(session, self.async_access_token)
+        server, port = protocol_const.SIP_SERVER, protocol_const.SIP_PORT
         self.controls = SipControls(
             account=self.account,
             cert_pem=self.cert_pem,
             key_pem=self.key_pem,
+            server=server,
+            port=port,
             extra_ca_pem=self._extra_ca_pem,
         )
         self.video = VideoController(
             account=self.account,
             cert_pem=self.cert_pem,
             key_pem=self.key_pem,
+            server=server,
+            port=port,
             extra_ca_pem=self._extra_ca_pem,
         )
         self.video.camera_id = self.camera_id
@@ -216,6 +222,8 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
             account=self.account,
             cert_pem=self.cert_pem,
             key_pem=self.key_pem,
+            server=server,
+            port=port,
             extra_ca_pem=self._extra_ca_pem,
             callbacks=SipListenerCallbacks(
                 on_registered=self._async_registered,

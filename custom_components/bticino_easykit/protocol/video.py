@@ -226,10 +226,11 @@ class _LiveDecoder:
             try:
                 if codec is None:
                     codec = av.CodecContext.create("h264", "r")
-                for packet in codec.parse(unit.data):
-                    for frame in codec.decode(packet):
-                        if (jpeg := encode_frame(frame)) is not None:
-                            self._post(self._on_frame, jpeg)
+                # The depacketizer hands out whole access units with start
+                # codes, so each one is a packet; no parser is needed in between.
+                for frame in codec.decode(av.Packet(unit.data)):
+                    if (jpeg := encode_frame(frame)) is not None:
+                        self._post(self._on_frame, jpeg)
             except Exception as err:
                 # Start over from the next keyframe.
                 codec = None
@@ -256,7 +257,7 @@ class _RtpProtocol(asyncio.DatagramProtocol):
         _LOGGER.debug("Video UDP socket error: %s", exc)
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, eq=False)  # identity hash: kept in a set
 class _Subscription:
     """One viewer of the live stream."""
 
@@ -341,6 +342,7 @@ class VideoStream:
         self._camera_id: str | None = None
         self._camera_index = 1
         self._local_ip = "127.0.0.1"
+        self._punch_handles: list[asyncio.TimerHandle] = []
         self._keepalive_task: asyncio.Task[None] | None = None
         self._duration_task: asyncio.Task[None] | None = None
         self._restart_task: asyncio.Task[None] | None = None
@@ -425,7 +427,7 @@ class VideoStream:
             )
             self._live_decoder.start()
         if self._last_frame is not None:
-            subscription.queue.put_nowait(self._last_frame)
+            self._offer(subscription.queue, self._last_frame)
         if self.on_subscribers_changed is not None:
             self.on_subscribers_changed()
         return subscription
@@ -497,13 +499,20 @@ class VideoStream:
         self._last_frame_at = time.monotonic()
         self._frame_event.set()
         for subscription in tuple(self._subscriptions):
-            queue_ = subscription.queue
-            while queue_.full():
+            self._offer(subscription.queue, jpeg)
+
+    @staticmethod
+    def _offer(queue_: asyncio.Queue[bytes | None], item: bytes | None) -> None:
+        """Put an item for a viewer, dropping the oldest one when the queue is full."""
+        while True:
+            try:
+                queue_.put_nowait(item)
+                return
+            except asyncio.QueueFull:
                 try:
                     queue_.get_nowait()
-                except queue.Empty:
-                    break
-            queue_.put_nowait(jpeg)
+                except asyncio.QueueEmpty:  # pragma: no cover - cannot happen
+                    return
 
     def _set_decoder_error(self, message: str) -> None:
         self.last_error = message
@@ -653,6 +662,13 @@ class VideoStream:
             )
 
         if response.status != 200:
+            # A final answer that is not 2xx is acknowledged too (RFC 3261).
+            self._send_ack(
+                self._cseq,
+                branch=self._last_branch,
+                to_header=response.header("to"),
+                target_uri=request_uri,
+            )
             raise BticinoSipError(
                 f"The video call was refused ({response.status} "
                 f"{response.reason or ''})",
@@ -966,11 +982,16 @@ class VideoStream:
         self._cancel_media_tasks(keep_duration=True)
         self._punch()
         loop = asyncio.get_running_loop()
-        loop.call_later(0.3, self._punch)
-        loop.call_later(0.8, self._punch)
+        self._punch_handles = [
+            loop.call_later(0.3, self._punch),
+            loop.call_later(0.8, self._punch),
+        ]
         self._keepalive_task = asyncio.create_task(self._media_keepalive_loop())
 
     def _cancel_media_tasks(self, *, keep_duration: bool = False) -> None:
+        for handle in self._punch_handles:
+            handle.cancel()
+        self._punch_handles = []
         task, self._keepalive_task = self._keepalive_task, None
         if task is not None:
             task.cancel()
@@ -1114,7 +1135,7 @@ class VideoStream:
             transport.close()
         self._stop_live_decoder()
         for subscription in tuple(self._subscriptions):
-            subscription.queue.put_nowait(None)
+            self._offer(subscription.queue, None)
             subscription.close()
 
 
@@ -1259,7 +1280,7 @@ class VideoController:
                 return None
             return stream
 
-    async def _start_in_background(self) -> asyncio.Task[None]:
+    def _start_in_background(self) -> asyncio.Task[None]:
         """Run ``_dial`` once for all the viewers that are waiting."""
         if self._start_task is None or self._start_task.done():
             self._start_task = asyncio.create_task(self._dial())
@@ -1275,7 +1296,10 @@ class VideoController:
             stream = self._stream
             if stream is not None and stream.active:
                 return stream
-            stream = await self._start_in_background()
+            # Shielded: a viewer that goes away must not cancel the dial that
+            # other viewers are waiting for.
+            await asyncio.shield(self._start_in_background())
+            stream = self._stream
             if stream is not None and stream.active:
                 return stream
             if attempt == self.BUSY_RETRY_ATTEMPTS:

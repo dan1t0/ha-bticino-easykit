@@ -188,15 +188,22 @@ def build_provision_payload(
 
 
 def certificate_pem(cert_base64: str) -> str:
-    """Return a PEM certificate from the base64 DER returned by the API."""
-    cleaned = "".join(cert_base64.split())
-    if "-----BEGIN CERTIFICATE-----" in cleaned:
-        return cleaned
+    """Return a PEM certificate from the base64 DER returned by the API.
+
+    Base64 with or without line breaks is accepted, and so is a PEM that only
+    needs its line breaks normalized.
+    """
+    text = cert_base64.strip()
+    if "-----BEGIN CERTIFICATE-----" in text:
+        return (
+            "\n".join(line.strip() for line in text.splitlines() if line.strip()) + "\n"
+        )
+    cleaned = "".join(text.split())
     lines = [cleaned[index : index + 64] for index in range(0, len(cleaned), 64)]
     return (
         "-----BEGIN CERTIFICATE-----\n"
         + "\n".join(lines)
-        + "\n-----END CERTIFICATE-----"
+        + "\n-----END CERTIFICATE-----\n"
     )
 
 

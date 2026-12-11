@@ -1,0 +1,241 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "BTicino EASYKIT",
+        "description": "Elige cómo llegar a la página de acceso de BTicino. En ambos casos iniciarás sesión en la página oficial de BTicino con la cuenta de la app Door Entry EASYKIT. Home Assistant nunca ve tu contraseña.",
+        "menu_options": {
+          "manual": "Iniciar sesión en la página de BTicino (recomendado)",
+          "guided": "Acceso guiado desde Home Assistant"
+        },
+        "menu_option_descriptions": {
+          "manual": "Funciona en todas las instalaciones. Tras el acceso, pega aquí la dirección que muestre el navegador.",
+          "guided": "Home Assistant sirve la página de acceso en tu red doméstica durante unos minutos. Necesita que el puerto de acceso sea alcanzable, lo cual es automático en Home Assistant OS, Supervised y Core."
+        }
+      },
+      "manual": {
+        "title": "Iniciar sesión en BTicino",
+        "description": "1. Abre la [página de acceso de BTicino]({login_url}) en una pestaña nueva.\n2. Inicia sesión con la misma cuenta que la app Door Entry EASYKIT.\n3. Al terminar, el navegador no puede abrir la app Door Entry y muestra una página de error. Copia la dirección completa de la barra de direcciones.\n4. Pégala aquí abajo.",
+        "data": {
+          "redirect_url": "Dirección tras el inicio de sesión"
+        },
+        "data_description": {
+          "redirect_url": "Empieza por `com.legrandgroup.diy`."
+        }
+      },
+      "guided": {
+        "title": "Acceso guiado",
+        "description": "1. Abre la [página de acceso de BTicino]({login_url}) desde un dispositivo de tu red doméstica.\n2. Inicia sesión con la misma cuenta que la app Door Entry EASYKIT.\n3. Home Assistant captura el resultado por sí mismo y este diálogo continúa automáticamente. La página permanece disponible durante {valid_minutes} minutos.\n\nNota: Home Assistant sirve la página de acceso en tu red doméstica, sin cifrar.",
+        "data": {
+          "login_port": "Puerto de la página de acceso"
+        },
+        "data_description": {
+          "login_port": "Cámbialo solo si este puerto ya está en uso en tu sistema."
+        }
+      },
+      "reauth": {
+        "title": "Vuelve a iniciar sesión en BTicino",
+        "description": "El inicio de sesión de BTicino de esta integración ha caducado. Elige cómo volver a iniciar sesión. Se conservan tus dispositivos y ajustes.",
+        "menu_options": {
+          "manual": "Iniciar sesión en la página de BTicino (recomendado)",
+          "guided": "Acceso guiado desde Home Assistant"
+        },
+        "menu_option_descriptions": {
+          "manual": "Funciona en todas las instalaciones. Tras el acceso, pega aquí la dirección que muestre el navegador.",
+          "guided": "Home Assistant sirve la página de acceso en tu red doméstica durante unos minutos. Necesita que el puerto de acceso sea alcanzable, lo cual es automático en Home Assistant OS, Supervised y Core."
+        }
+      },
+      "reauth_manual": {
+        "title": "Vuelve a iniciar sesión en BTicino",
+        "description": "1. Abre la [página de acceso de BTicino]({login_url}) en una pestaña nueva.\n2. Inicia sesión con la misma cuenta que la app Door Entry EASYKIT.\n3. Al terminar, el navegador no puede abrir la app Door Entry y muestra una página de error. Copia la dirección completa de la barra de direcciones.\n4. Pégala aquí abajo.",
+        "data": {
+          "redirect_url": "Dirección tras el inicio de sesión"
+        },
+        "data_description": {
+          "redirect_url": "Empieza por `com.legrandgroup.diy`."
+        }
+      },
+      "reauth_guided": {
+        "title": "Acceso guiado",
+        "description": "1. Abre la [página de acceso de BTicino]({login_url}) desde un dispositivo de tu red doméstica.\n2. Inicia sesión con la misma cuenta que la app Door Entry EASYKIT.\n3. Home Assistant captura el resultado por sí mismo y este diálogo continúa automáticamente. La página permanece disponible durante {valid_minutes} minutos.\n\nNota: Home Assistant sirve la página de acceso en tu red doméstica, sin cifrar.",
+        "data": {
+          "login_port": "Puerto de la página de acceso"
+        },
+        "data_description": {
+          "login_port": "Cámbialo solo si este puerto ya está en uso en tu sistema."
+        }
+      },
+      "plant": {
+        "title": "Elige el videoportero",
+        "description": "Tu cuenta de BTicino tiene más de un videoportero. ¿Cuál debe usar Home Assistant?",
+        "data": {
+          "plant": "Videoportero"
+        }
+      },
+      "register": {
+        "title": "BTicino EASYKIT"
+      }
+    },
+    "progress": {
+      "register": "Registrando Home Assistant en tu sistema BTicino. Tarda unos segundos."
+    },
+    "error": {
+      "invalid_redirect_url": "Esta no es la dirección de la página tras el inicio de sesión. Copia la dirección completa de la barra de direcciones del navegador.",
+      "login_rejected": "BTicino rechazó el inicio de sesión. Inténtalo de nuevo, con la misma cuenta que la app Door Entry EASYKIT.",
+      "state_mismatch": "Esta dirección pertenece a otro intento de inicio de sesión. Usa el enlace que muestra este diálogo e inténtalo de nuevo.",
+      "invalid_auth": "No se pudo completar el inicio de sesión. Inténtalo de nuevo.",
+      "cannot_connect": "No se pudo contactar con el servicio de BTicino. Comprueba la conexión a Internet e inténtalo de nuevo.",
+      "login_not_completed": "El inicio de sesión aún no ha terminado. Abre el enlace, inicia sesión en la página de BTicino y vuelve aquí.",
+      "port_in_use": "Este puerto ya está en uso en tu sistema. Indica otro puerto y vuelve a enviar."
+    },
+    "abort": {
+      "already_configured": "Este videoportero ya está configurado.",
+      "already_in_progress": "Este videoportero ya se está configurando.",
+      "reauth_successful": "El inicio de sesión de BTicino se ha renovado.",
+      "reauth_failed": "No se pudo renovar el inicio de sesión de BTicino.",
+      "unique_id_mismatch": "Esta cuenta de BTicino no es la propietaria del videoportero configurado.",
+      "no_plants": "Esta cuenta de BTicino no tiene ningún videoportero. Emparéjalo antes con la app Door Entry EASYKIT y vuelve a intentarlo.",
+      "cannot_connect": "No se pudo contactar con el servicio de BTicino. Comprueba la conexión a Internet e inténtalo de nuevo.",
+      "invalid_auth": "No se pudo completar el inicio de sesión. Inténtalo de nuevo.",
+      "plant_not_accessible": "El videoportero de esta integración no está en esta cuenta de BTicino. Inicia sesión con la cuenta propietaria.",
+      "registration_failed": "Home Assistant no pudo registrarse en tu sistema BTicino. Vuelve a intentarlo dentro de unos minutos. ({error})"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ajustes de BTicino EASYKIT",
+        "description": "El vídeo y las fotos usan la cámara de la placa de entrada.",
+        "data": {
+          "camera_index": "Canal de cámara",
+          "snapshot_on_ring": "Foto cuando alguien llama",
+          "ring_preview": "Vista previa del vídeo mientras llama",
+          "sip_ca_certificate": "Certificado CA adicional (avanzado)"
+        },
+        "data_description": {
+          "camera_index": "1 es la cámara principal de la placa de entrada. Cámbialo solo si tu sistema tiene una segunda cámara.",
+          "snapshot_on_ring": "Se toma una foto después de cada llamada y se guarda en el historial.",
+          "ring_preview": "Experimental: pide el vídeo de la placa de entrada mientras todavía está llamando, como hace la app.",
+          "sip_ca_certificate": "Déjalo vacío. Solo hace falta si BTicino cambia la autoridad de certificación de su servicio SIP."
+        }
+      }
+    },
+    "error": {
+      "invalid_certificate": "Esto no es un certificado PEM válido."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "ringing": {
+        "name": "Llamando"
+      },
+      "call_in_progress": {
+        "name": "Conversación en curso"
+      },
+      "connected": {
+        "name": "Conectado a BTicino"
+      }
+    },
+    "event": {
+      "call": {
+        "name": "Llamada",
+        "state": {
+          "ring": "Llamada",
+          "missed_call": "Llamada perdida",
+          "answered_elsewhere": "Respondida en otro aparato"
+        },
+        "state_attributes": {
+          "event_type": {
+            "name": "Tipo de evento",
+            "state": {
+              "ring": "Llamada",
+              "missed_call": "Llamada perdida",
+              "answered_elsewhere": "Respondida en otro aparato"
+            }
+          },
+          "time": {
+            "name": "Hora"
+          }
+        }
+      }
+    },
+    "sensor": {
+      "last_call": {
+        "name": "Última llamada"
+      },
+      "last_snapshot": {
+        "name": "Última foto"
+      },
+      "call_history": {
+        "name": "Historial de llamadas",
+        "state_attributes": {
+          "calls": {
+            "name": "Llamadas"
+          },
+          "unseen_calls": {
+            "name": "Llamadas sin ver"
+          }
+        }
+      },
+      "token_expires": {
+        "name": "El acceso caduca"
+      },
+      "certificate_expires": {
+        "name": "El certificado caduca"
+      }
+    },
+    "camera": {
+      "snapshot": {
+        "name": "Fotografía"
+      },
+      "history_photo": {
+        "name": "Foto del historial de llamadas"
+      },
+      "live": {
+        "name": "Vídeo en directo"
+      }
+    },
+    "button": {
+      "take_snapshot": {
+        "name": "Hacer una foto"
+      },
+      "mark_calls_seen": {
+        "name": "Marcar todas las llamadas como vistas"
+      },
+      "clear_history": {
+        "name": "Borrar el historial de llamadas"
+      },
+      "open_lock": {
+        "name": "Abrir {lock_name}"
+      }
+    },
+    "select": {
+      "history_entry": {
+        "name": "Entrada del historial de llamadas"
+      }
+    },
+    "switch": {
+      "ring_preview": {
+        "name": "Vista previa del vídeo mientras llama"
+      }
+    }
+  },
+  "exceptions": {
+    "snapshot_failed": {
+      "message": "No se pudo hacer la foto. La placa de entrada puede estar ocupada o no ser alcanzable."
+    },
+    "open_failed": {
+      "message": "No se pudo enviar la orden de apertura."
+    },
+    "no_camera": {
+      "message": "Este videoportero no tiene cámara."
+    }
+  },
+  "issues": {
+    "cannot_connect": {
+      "title": "No se puede contactar con el servicio de BTicino",
+      "description": "Home Assistant perdió la conexión con el servicio de BTicino y sigue reintentándolo. Mientras tanto no se detectan las llamadas.\n\nÚltimo error: {error}"
+    }
+  }
+}

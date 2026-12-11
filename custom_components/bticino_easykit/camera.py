@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 
 from aiohttp import web
@@ -88,13 +89,11 @@ class BticinoCamera(BticinoEntityBase, Camera):
         """Move the frames of the live stream into a queue for one viewer."""
         try:
             async for jpeg in self.hub.video.frames():
-                while queue.full():
-                    queue.get_nowait()
-                queue.put_nowait(jpeg)
+                _offer(queue, jpeg)
         except (BticinoError, asyncio.CancelledError):
             pass
         finally:
-            queue.put_nowait(None)
+            _offer(queue, None)
 
     async def handle_async_mjpeg_stream(
         self, request: web.Request
@@ -125,6 +124,17 @@ class BticinoCamera(BticinoEntityBase, Camera):
         finally:
             pump.cancel()
         return response
+
+
+def _offer(queue: asyncio.Queue[bytes | None], item: bytes | None) -> None:
+    """Keep only the newest frames for a viewer that reads slowly."""
+    while True:
+        try:
+            queue.put_nowait(item)
+            return
+        except asyncio.QueueFull:
+            with suppress(asyncio.QueueEmpty):
+                queue.get_nowait()
 
 
 def _part(jpeg: bytes) -> bytes:

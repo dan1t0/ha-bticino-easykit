@@ -1,7 +1,7 @@
 """Implementation of the BTicino Door Entry (EASYKIT) cloud protocol.
 
-This package talks to the BTicino cloud exactly like the *Door Entry EASYKIT*
-app does, as reverse-engineered by the MIT library ``bticino-door-entry`` v2.1.0
+This package talks to the BTicino cloud like the *Door Entry EASYKIT* app does,
+as reverse-engineered by the MIT library ``bticino-door-entry`` v2.1.0
 (https://github.com/s-dimaio/BTicinoDoorEntry, Copyright (c) 2025 Simone Di
 Maio) and used by the Home Assistant add-on by Gapman1980. It is a Python port
 of that library and depends on Home Assistant for nothing: no ``homeassistant``
@@ -32,7 +32,14 @@ from .exceptions import (
 )
 from .h264 import AccessUnit, H264Depacketizer
 from .listener import IncomingCall, SipAccount, SipListener, SipListenerCallbacks
-from .sip import SipStreamFramer, parse_sdp, parse_sip_message
+from .sip import (
+    SipMessage,
+    SipStreamFramer,
+    build_request,
+    build_response,
+    parse_sdp,
+    parse_sip_message,
+)
 from .srtp import SrtpDecryptor, derive_session_keys
 from .video import VideoController, VideoStream, decode_keyframe
 
@@ -53,6 +60,7 @@ __all__ = [
     "SipControls",
     "SipListener",
     "SipListenerCallbacks",
+    "SipMessage",
     "SipStreamFramer",
     "SrtpDecryptor",
     "Token",
@@ -60,6 +68,8 @@ __all__ = [
     "VideoStream",
     "build_csr_der",
     "build_provision_payload",
+    "build_request",
+    "build_response",
     "certificate_expiry",
     "certificate_matches_key",
     "certificate_pem",

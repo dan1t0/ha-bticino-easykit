@@ -36,7 +36,7 @@ from .const import (
 )
 from .exceptions import BticinoAuthError, BticinoConnectionError, BticinoTimeoutError
 
-TOKEN_URL = f"https://{B2C_BASE_DOMAIN}/{B2C_TENANT}/oauth2/v2.0/token"
+TOKEN_URL = f"https://{B2C_BASE_DOMAIN}/{B2C_TENANT}/oauth2/v2.0/token?p={B2C_POLICY}"
 REQUEST_TIMEOUT = 30.0
 # Refresh this many seconds before the access token expires.
 REFRESH_SKEW = 60
@@ -223,7 +223,13 @@ class BticinoAuth:
                 timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
             ) as response:
                 status = response.status
-                payload = await response.json(content_type=None)
+                try:
+                    payload = await response.json(content_type=None)
+                except ValueError as err:
+                    raise BticinoAuthError(
+                        f"The login service answered HTTP {status} "
+                        "with unexpected content"
+                    ) from err
         except TimeoutError as err:
             raise BticinoTimeoutError(
                 "The BTicino login service did not answer"

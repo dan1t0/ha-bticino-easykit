@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from logging import Logger, getLogger
 from typing import Final
 
@@ -97,3 +98,7 @@ SNAPSHOT_TIMEOUT_SECONDS: Final = 20.0
 
 # How long the service may stay unreachable before a repair is created.
 CONNECTIVITY_ISSUE_AFTER_SECONDS: Final = 600.0
+# The client certificate is renewed this long before it expires (the library
+# checks once a week).
+CERTIFICATE_RENEW_BEFORE: Final = timedelta(days=30)
+CERTIFICATE_RECHECK_INTERVAL: Final = timedelta(days=7)

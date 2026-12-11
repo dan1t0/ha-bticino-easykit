@@ -74,12 +74,23 @@ class SipConnection:
             self._key_pem,
             extra_ca_pem=self._extra_ca_pem,
         )
-        self._reader, self._writer = await asyncio.wait_for(
-            asyncio.open_connection(
-                self._server, self._port, ssl=context, server_hostname=self._server
-            ),
-            timeout=CONNECT_TIMEOUT,
-        )
+        try:
+            self._reader, self._writer = await asyncio.wait_for(
+                asyncio.open_connection(
+                    self._server, self._port, ssl=context, server_hostname=self._server
+                ),
+                timeout=CONNECT_TIMEOUT,
+            )
+        except TimeoutError as err:
+            raise BticinoTimeoutError(
+                f"The BTicino SIP service did not answer ({self._server}:{self._port})"
+            ) from err
+        except OSError as err:
+            # Includes certificate verification failures: the connection is
+            # refused, never downgraded.
+            raise BticinoConnectionError(
+                f"Cannot connect to {self._server}:{self._port}: {err}"
+            ) from err
         sockname = self._writer.get_extra_info("sockname")
         if sockname:
             self.local_ip, self.local_port = sockname[0], sockname[1]
