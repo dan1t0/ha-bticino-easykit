@@ -38,6 +38,12 @@ def test_the_manifest_says_what_home_assistant_requires() -> None:
     assert len(set(manifest["categories"])) == len(manifest["categories"])
     # No requirement of its own: everything it needs, Home Assistant ships.
     assert "requirements" not in manifest
+    # The order hassfest wants: domain and name first, the rest alphabetical.
+    assert list(manifest) == [
+        "domain",
+        "name",
+        *sorted(k for k in manifest if k not in ("domain", "name")),
+    ]
 
 
 def test_every_component_used_is_declared() -> None:

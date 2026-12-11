@@ -2,10 +2,7 @@ MIT License
 
 Copyright (c) 2026 dan1t0 (the native Home Assistant integration)
 Copyright (c) 2026 Gapman1980 (the add-on kept in addon-reference/)
-Copyright (c) 2025 Simone Di Maio (the BTicinoDoorEntry library, the protocol
-of which is ported in custom_components/bticino_easykit/protocol/)
-
-See docs/UPSTREAM.md for what comes from where.
+Copyright (c) 2025 Simone Di Maio (the BTicinoDoorEntry library)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
