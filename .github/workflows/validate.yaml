@@ -1,0 +1,21 @@
+# The checks of the catalog of the Marketplace and of HACS.
+# https://contributors.home-assistant.io/marketplace/reference/validation/
+name: Validate
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  validate-hacs:
+    runs-on: "ubuntu-latest"
+    steps:
+      - name: HACS validation
+        uses: "hacs/action@main"
+        with:
+          category: "integration"

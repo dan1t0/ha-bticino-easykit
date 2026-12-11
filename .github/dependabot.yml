@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+  # Home Assistant is tested with the version in requirements_test.txt: bump it
+  # once tested against the new release, and adjust "homeassistant" in
+  # hacs.json if the integration needs it.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"

@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: 📖 Istruzioni / Instructions
-    url: https://github.com/Gapman1980/ha-bticino-easykit#readme
-    about: Installazione, entità, esempi di card e automazioni / Installation, entities, card and automation examples
+  - name: Security problem
+    url: https://github.com/dan1t0/ha-bticino-easykit/blob/main/SECURITY.md
+    about: A vulnerability: please do not report it in public. SECURITY.md says how.
+  - name: It does not work as expected
+    url: https://github.com/dan1t0/ha-bticino-easykit/blob/main/docs/INSTALLATION.md
+    about: Read the installation and troubleshooting guide first.

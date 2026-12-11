@@ -1,0 +1,61 @@
+name: "Bug report"
+description: "Something does not work as it should"
+labels: ["bug"]
+body:
+  - type: "markdown"
+    attributes:
+      value: |
+        Thank you. A few fields, and it is fixed sooner.
+
+        **Never** post your BTicino password, the address your browser shows after the login
+        (it contains an authorization code), or a diagnostics file that you did not check first.
+  - type: "input"
+    id: "version"
+    attributes:
+      label: "Version of the integration"
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: "input"
+    id: "homeassistant"
+    attributes:
+      label: "Version of Home Assistant, and how it runs"
+      placeholder: "2026.12.2, Home Assistant OS"
+    validations:
+      required: true
+  - type: "input"
+    id: "kit"
+    attributes:
+      label: "Door entry system"
+      description: "The kit, if you know it (for example BTicino 318011), and the app you use with it."
+      placeholder: "318011, Door Entry EASYKIT"
+    validations:
+      required: true
+  - type: "textarea"
+    id: "what"
+    attributes:
+      label: "What happened?"
+      description: "What you saw, and what you expected."
+    validations:
+      required: true
+  - type: "textarea"
+    id: "steps"
+    attributes:
+      label: "Steps to reproduce"
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: "textarea"
+    id: "logs"
+    attributes:
+      label: "Logs"
+      description: "Settings > System > Logs, with the lines of `bticino_easykit`. Check them for secrets before posting."
+      render: "shell"
+  - type: "textarea"
+    id: "diagnostics"
+    attributes:
+      label: "Diagnostics"
+      description: "Settings > Devices & services > BTicino EASYKIT > the three dots > Download diagnostics. Open the file and remove anything you do not want public."
+      render: "json"
