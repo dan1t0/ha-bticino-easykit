@@ -141,10 +141,10 @@ and snapshots report unavailable and a repair explains it.
 custom_components/bticino_easykit/
 ├── manifest.json
 ├── __init__.py            config entry set-up, tear-down, removal
-├── config_flow.py         login, plant selection, registration, reauthentication
+├── config_flow.py         login, plant selection, registration, reauthentication, options
+├── login.py               the temporary login page of the guided login
 ├── coordinator.py         runtime hub: listener, video, snapshots, history, maintenance
-├── const.py
-├── diagnostics.py
+├── const.py  entity.py  diagnostics.py
 ├── camera.py  event.py  binary_sensor.py  sensor.py
 ├── button.py  select.py  switch.py
 ├── translations/en.json es.json it.json
@@ -153,18 +153,23 @@ custom_components/bticino_easykit/
     ├── auth.py            OAuth 2.0 token exchange and refresh
     ├── api.py             REST client (plants, modules, SIP accounts, certificates)
     ├── certificates.py    EC P-256 key, CSR, certificate provisioning
+    ├── tls.py             the pinned Legrand root and the TLS context
     ├── sip.py             SIP message parsing, framing, digest authentication
+    ├── connection.py      one SIP over TLS connection
     ├── listener.py        persistent registered connection: ring and call events
     ├── controls.py        door opening (SIP MESSAGE + JSON-RPC)
     ├── srtp.py            RFC 3711 SRTP decryption and authentication
     ├── h264.py            RFC 6184 RTP depacketizer
+    ├── net.py             local address of this machine
     └── video.py           video call, early media, frame decode
 ```
 
 `protocol/` is asyncio-only and independent of Home Assistant, so it can be unit
 tested on its own and compared against the original library. The Home Assistant
 layer (`__init__.py`, `coordinator.py`, the platforms) owns configuration, entities,
-storage and repairs. Nothing in `protocol/` opens a listening port.
+storage and repairs. The only listening port of the whole integration is the one
+`login.py` opens for at most ten minutes, and only when the user starts a guided
+login.
 
 Home Assistant's own `aiohttp` session is used for all HTTPS calls (`async_get_clientsession`), with
 certificate verification on.
@@ -188,19 +193,32 @@ integration offers two ways to complete the official BTicino login:
 2. **Guided (optional).** For a time window of at most ten minutes, the integration
    serves the same login pages on a temporary local port, the way the add-on and the
    library do, and catches the redirect itself. After the login it redirects the
-   browser back to Home Assistant and closes the listener. It needs the port to be
-   reachable from the user's device: automatic on HA OS / Supervised / Core, an extra
-   port mapping on HA Container.
+   browser back to Home Assistant and closes the listener. The port must be reachable
+   from the device the user logs in on, on the local network.
 
 The guided mode is not the default because it serves a login page over plain HTTP on
-the local network. When it is used, it is locked down compared with the original:
+the local network: the BTicino password crosses that network unencrypted. The dialog
+says so. When it is used, it is locked down compared with the original:
 
-- it only runs while a login is in progress, and closes itself after ten minutes, on
-  success, or when the flow is abandoned;
+- it only runs while a login is in progress, and closes when the flow ends (also
+  when the dialog is closed, or after ten minutes);
 - the first request must carry the random `state` of the flow; later requests must
   carry a session cookie issued after that check, so unrelated clients get a 404;
 - the upstream is fixed (`eliotclouduamprd.b2clogin.com`), its certificate is verified,
-  and only the tenant path prefix is proxied.
+  and only the tenant path prefix is proxied;
+- the browser asks the site only for compressions the proxy can undo itself, the
+  session cookie of the page is not sent to BTicino, and the security rules of the
+  HTTPS site (`Strict-Transport-Security`) are not passed to the browser.
+
+How the login page works was checked against the real site on 2026-12-11 (the
+public authorize page, without logging in): B2C answers the authorize request with
+an HTML page whose JavaScript calls the login API through a **relative** path
+(`/EliotClouduamprd.onmicrosoft.com/B2C_1_…/api/…`), which is why these calls go
+through the proxy. After a successful login the page navigates to
+`…/api/CombinedSigninAndSignup/confirmed?…`, and the library intercepts the 302 to
+`com.legrandgroup.diy://oauth2redirect` that the site returns there. The integration
+catches that same redirect. The last step was not reproduced with a real account
+(see the test report): no BTicino account was available.
 
 ### Tokens
 
@@ -277,8 +295,11 @@ after about 30 seconds. When the last viewer goes away the call is hung up after
 second, so the entrance panel is not kept busy.
 
 Instead of an RTSP loopback server plus ffmpeg, frames are decoded in-process and the
-camera serves them as an MJPEG stream through Home Assistant's camera API. MJPEG is
-what the add-on exposes to dashboards as well, and needs no browser plugins.
+live camera serves them as an MJPEG stream through Home Assistant's camera API. MJPEG is
+what the add-on exposes to dashboards as well, and needs no browser plugins. Only the
+live camera does this: the two photo cameras are plain still cameras, so a dashboard
+that asks to "stream" them gets the still repeated by Home Assistant and the entrance
+panel is never called.
 
 ### Snapshots
 
@@ -298,7 +319,17 @@ add-on. This is marked experimental, as upstream does.
 `protocol/controls.py` sends the library's `lock.setStatus` JSON-RPC over a SIP
 `MESSAGE`, with digest authentication, on a short-lived TLS connection. One operation
 runs at a time. Because the protocol cannot confirm the state of a lock, each lock is
-a `button`, disabled until the user enables it.
+a `button`, disabled until the user enables it on purpose.
+
+Home Assistant has no "ask before running" setting on an entity: a confirmation dialog
+is a dashboard option (`tap_action: confirmation: true`), which the examples use. What
+the integration itself enforces, for every caller (dashboard, automation, script):
+
+- only the locks found at set-up can be opened: the hub refuses any other id;
+- the same open command is not sent twice within three seconds, so a double tap or a
+  repeated automation does not reach the bus twice;
+- every command that the gateway accepted is reported as the event
+  `bticino_easykit_lock_opened`, so automations can record who opened what.
 
 ## Entity model
 
@@ -308,9 +339,9 @@ One device per plant. All entities belong to it and have device-based names.
 | --- | --- | --- |
 | `event` | Call | `ring`, `missed_call`, `answered_elsewhere` |
 | `binary_sensor` | Ringing, Call in progress, Connected to BTicino | last one has device class `connectivity`, diagnostic |
-| `sensor` | Last call, Last snapshot, Call history, Token expires, Certificate expires | timestamps; the last two are diagnostic |
-| `camera` | Snapshot, Live video, Call history photo | live video is MJPEG; stills never start a call |
-| `button` | Take snapshot, Clear call history, Open `<lock>` (one per lock) | lock buttons are disabled by default and ask for confirmation |
+| `sensor` | Last call, Last snapshot, Call history, Token expires, Certificate expires | timestamps; the last two are diagnostic and disabled by default |
+| `camera` | Snapshot, Live video, Call history photo | live video is MJPEG; the photo cameras never start a call |
+| `button` | Take snapshot, Clear call history, Open `<lock>` (one per lock) | lock buttons are disabled by default; the guards on opening are listed under "Door opening" |
 | `select` | Call history entry | chooses the photo shown by the history camera |
 | `switch` | Video preview while ringing | config category, experimental |
 
@@ -319,7 +350,7 @@ One device per plant. All entities belong to it and have device-based names.
 | Data | Where | Removed on uninstall |
 | --- | --- | --- |
 | Tokens, SIP account, client certificate and key, plant and module ids | config entry `data` | yes, with the entry |
-| Call history with photos (last 10 calls, photos as base64 JPEG) | `Store`, private, included in backups | yes |
+| Call history with photos (last 10 calls, photos as base64 JPEG) | `Store` file readable by the Home Assistant user only, included in backups; written half a second after a change and when the entry is unloaded | yes |
 | Runtime state (listener, video call, timers) | memory | yes |
 
 Photos are only served through authenticated camera endpoints, never from `www/`.
@@ -331,7 +362,7 @@ Photos are only served through authenticated camera endpoints, never from `www/`
 | TLS | verification disabled | Legrand root pinned, verification on | security |
 | SRTP | tag stripped, not checked | tag verified (HMAC-SHA1-80/32) | rejects forged packets |
 | Photos | `/config/www/…` under `/local/` | private storage, authenticated endpoints | privacy |
-| Locks | MQTT `button` | `button`, disabled by default, confirmation | safety |
+| Locks | MQTT `button` | `button`, disabled by default; only its own locks, never the same command twice in a row | safety |
 | Login | local proxy over HTTP, always | manual HTTPS flow by default; hardened proxy optional | security |
 | Secrets in logs | possible in debug paths | never logged; ids partially redacted | security |
 | History commands | MQTT topics | buttons and a select entity | no MQTT |

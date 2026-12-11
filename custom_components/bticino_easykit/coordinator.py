@@ -255,8 +255,10 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
         self._photo_task: asyncio.Task[None] | None = None
         self._preview_photo_task: asyncio.Task[None] | None = None
         self._refresh_lock = asyncio.Lock()
+        # "private": the file keeps the photos of visitors, so only the user that
+        # runs Home Assistant may read it.
         self._store: Store[dict[str, Any]] = Store(
-            hass, STORAGE_VERSION, f"{DOMAIN}_history_{entry.entry_id}"
+            hass, STORAGE_VERSION, f"{DOMAIN}_history_{entry.entry_id}", private=True
         )
         self._save_handle: asyncio.Task[None] | None = None
         self._closed = False
