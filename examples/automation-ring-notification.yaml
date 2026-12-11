@@ -1,0 +1,63 @@
+# Ring: photo of who is at the door, with a button to open the gate
+#
+# When somebody rings, Home Assistant takes a photo of the entrance panel
+# (from the video it receives while the panel rings, otherwise right after
+# the call). This automation waits for that photo and sends it to the phone,
+# with a button that opens the gate.
+#
+# - Replace `home` in the entity ids with the name of your door entry system.
+# - Replace `notify.mobile_app_my_phone` with your device: Settings > Devices &
+#   services > your phone > the notification action is listed there.
+# - "Open the gate" acts at once when it is tapped. That is the point of a door
+#   phone you answer from the sofa, but look at the photo first.
+#
+# The photo goes through the signed address of the camera, so only a phone
+# signed in to this Home Assistant can load it: nothing is published in "www".
+
+alias: "Intercom: photo of who is at the door"
+description: >-
+  Sends to the phone the photo taken when somebody rings, with a button to
+  open the gate.
+id: intercom_ring_photo
+mode: single
+max_exceeded: silent
+triggers:
+  - trigger: event
+    event_type: bticino_easykit_call
+    event_data:
+      event_type: ring
+actions:
+  # The photo is taken from the video of the ring, or as soon as the call ends.
+  - wait_for_trigger:
+      - trigger: state
+        entity_id: sensor.home_last_snapshot
+    timeout: "00:01:00"
+    continue_on_timeout: true
+  # The id of this run in the name of the button: a press on an older
+  # notification does not open the gate now.
+  - variables:
+      open_action: "OPEN_GATE_{{ context.id }}"
+  - action: notify.mobile_app_my_phone
+    data:
+      title: Somebody is at the door
+      message: Rang at {{ now().strftime("%H:%M") }}
+      data:
+        image: "{{ state_attr('camera.home_snapshot', 'entity_picture') }}"
+        tag: intercom-ring
+        url: /lovelace/intercom
+        actions:
+          - action: "{{ open_action }}"
+            title: Open the gate
+            destructive: true
+  - wait_for_trigger:
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: "{{ open_action }}"
+    timeout: "00:03:00"
+    continue_on_timeout: true
+  - if: "{{ wait.trigger is defined }}"
+    then:
+      - action: button.press
+        target:
+          entity_id: button.home_open_gate

@@ -1,0 +1,98 @@
+# Intercom
+
+One view with everything of the door entry system: the live video, the photo of
+# the last calls, and the buttons to open the gate or the door.
+#
+# How to use it:
+# 1. Replace `home` in every entity id with the name of your door entry system
+#    as it is in the BTicino app (the entities are named after it). The lock
+#    buttons are named after your locks: `button.home_open_gate` is the button
+#    of the lock called "Gate".
+# 2. The lock buttons exist only once you enable them: Settings > Devices &
+#    services > BTicino EASYKIT > the button > enable.
+# 3. Add a view to a dashboard in the edit mode with the "raw configuration
+#    editor", or paste this file as a dashboard in YAML mode.
+#
+# "confirmation" asks "Open the gate now?" before the button runs. It is a
+# dashboard option: it protects this button here, not the entity elsewhere.
+
+title: Intercom
+path: intercom
+icon: mdi:doorbell-video
+type: sections
+max_columns: 3
+sections:
+  - type: grid
+    cards:
+      - type: heading
+        text: Entrance
+        heading_style: title
+      - type: picture-entity
+        entity: camera.home_live_video
+        camera_view: live
+        show_name: false
+        show_state: false
+        aspect_ratio: "16:9"
+        tap_action:
+          action: more-info
+      - type: tile
+        entity: binary_sensor.home_ringing
+        name: Doorbell
+      - type: tile
+        entity: binary_sensor.home_connected_to_bticino
+        name: Connected to BTicino
+  - type: grid
+    title: Who rang
+    cards:
+      # The photo of the call chosen in the list below.
+      - type: picture-entity
+        entity: camera.home_call_history_photo
+        camera_image: camera.home_call_history_photo
+        show_name: false
+        show_state: false
+        aspect_ratio: "16:9"
+        tap_action:
+          action: more-info
+      - type: entities
+        entities:
+          - entity: select.home_call_history_entry
+            name: Call
+          - entity: sensor.home_call_history
+          - type: buttons
+            entities:
+              - entity: button.home_mark_all_calls_as_seen
+                name: Mark all as seen
+              - entity: button.home_clear_call_history
+                name: Clear history
+  - type: grid
+    title: Open
+    cards:
+      # A tap asks "Open the gate now?" before anything is sent.
+      - type: button
+        entity: button.home_open_gate
+        name: Open the gate
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.home_open_gate
+          confirmation:
+            text: Open the gate now?
+      - type: button
+        entity: button.home_open_door
+        name: Open the door
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.home_open_door
+          confirmation:
+            text: Open the door now?
+      - type: button
+        entity: button.home_take_snapshot
+        name: Take a photo
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.home_take_snapshot

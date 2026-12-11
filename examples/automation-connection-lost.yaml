@@ -1,0 +1,41 @@
+# The connection to the BTicino service is lost
+#
+# Rings arrive through a connection to the BTicino service. The integration
+# reconnects by itself, and after ten minutes without connection it shows a
+# repair in Settings > Repairs. This automation also puts a note in Home
+# Assistant, for a wall tablet or a dashboard that shows notes, and removes
+# it when the connection is back.
+#
+# Replace `home` in the entity id with the name of your door entry system.
+
+alias: "Intercom: connection to BTicino lost"
+id: intercom_connection_lost
+mode: single
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.home_connected_to_bticino
+    to: "off"
+    for: "00:10:00"
+actions:
+  - action: notify.persistent_notification
+    data:
+      id: intercom_offline
+      title: The intercom is not connected
+      message: >-
+        Home Assistant has no connection to the BTicino service for ten
+        minutes. Rings are not detected meanwhile. Look at Settings > Repairs.
+
+---
+alias: "Intercom: connection to BTicino is back"
+id: intercom_connection_back
+mode: single
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.home_connected_to_bticino
+    to: "on"
+actions:
+  - action: notify.persistent_notification
+    data:
+      message: clear_notification
+      data:
+        id: intercom_offline

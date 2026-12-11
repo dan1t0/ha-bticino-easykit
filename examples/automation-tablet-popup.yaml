@@ -1,0 +1,52 @@
+# Popup with the video on a wall tablet when somebody rings
+#
+# Needs Browser Mod (https://github.com/thomasloven/hass-browser_mod), a
+# separate custom integration installed from the Marketplace. It is not needed
+# by the BTicino integration: this file is only for the tablets that run the
+# dashboard all day. Written against the documentation of Browser Mod 2.8, and
+# not tried on a real tablet.
+#
+# 1. On the tablet, open Browser Mod and register the browser with an id, for
+#    example "wall_tablet". A registered browser is an entity named
+#    "browser.wall_tablet".
+# 2. Replace `browser.wall_tablet` with yours, and `home` in the other entity
+#    ids with the name of your door entry system.
+#
+# The popup closes by itself after a minute. The button to open the gate asks
+# "Open the gate now?" first.
+
+alias: "Intercom: popup on the wall tablet"
+id: intercom_tablet_popup
+mode: single
+max_exceeded: silent
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.home_ringing
+    to: "on"
+actions:
+  - action: browser_mod.popup
+    target:
+      entity_id: browser.wall_tablet
+    data:
+      title: Somebody is at the door
+      size: wide
+      dismissable: true
+      timeout: 60000
+      content:
+        type: vertical-stack
+        cards:
+          - type: picture-entity
+            entity: camera.home_live_video
+            camera_view: live
+            show_name: false
+            show_state: false
+          - type: button
+            entity: button.home_open_gate
+            name: Open the gate
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.home_open_gate
+              confirmation:
+                text: Open the gate now?

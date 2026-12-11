@@ -1,0 +1,40 @@
+# Outside light when somebody is at the door at night
+#
+# Turns the outside light on for five minutes when somebody rings or when a
+# gate or door is opened from Home Assistant, and only after sunset.
+#
+# - Replace `light.outside_door` with your light.
+# - `mode: restart`: each new ring or opening restarts the five minutes.
+#
+# The event "bticino_easykit_lock_opened" carries the name of the lock
+# ("lock_name") and the button that opened it ("entity_id"), so a condition
+# can tell the pedestrian door from the gate.
+
+alias: "Intercom: outside light at night"
+id: intercom_light_at_night
+mode: restart
+max_exceeded: silent
+triggers:
+  - trigger: event
+    event_type: bticino_easykit_call
+    event_data:
+      event_type: ring
+    id: ring
+  - trigger: event
+    event_type: bticino_easykit_lock_opened
+    id: opened
+conditions:
+  - condition: state
+    entity_id: sun.sun
+    state: below_horizon
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.outside_door
+    data:
+      brightness_pct: 100
+  - delay:
+      minutes: 5
+  - action: light.turn_off
+    target:
+      entity_id: light.outside_door

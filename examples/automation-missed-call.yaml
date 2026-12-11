@@ -1,0 +1,58 @@
+# Missed calls: a note that stays until the calls are looked at
+#
+# The call history of the integration counts the calls that were not looked
+# at yet (the attribute "unseen_calls" of the history sensor). When a call is
+# missed, a note appears in Home Assistant with the photo and the number of
+# calls not seen. The note goes away when "Mark all calls as seen" is pressed,
+# on the dashboard or anywhere else.
+#
+# Replace `home` in the entity ids with the name of your door entry system.
+# `/lovelace/intercom` is the view of "dashboard-intercom.yaml" when it was
+# added to the default dashboard: change it if yours has another address.
+# The photo line needs a browser that is signed in to Home Assistant; it was
+# not tried on a real installation, remove it if it shows nothing.
+
+alias: "Intercom: a call was missed"
+id: intercom_missed_call
+mode: single
+max_exceeded: silent
+triggers:
+  - trigger: event
+    event_type: bticino_easykit_call
+    event_data:
+      event_type: missed_call
+actions:
+  # Give the photo of the ring time to be taken.
+  - wait_for_trigger:
+      - trigger: state
+        entity_id: sensor.home_last_snapshot
+    timeout: "00:01:00"
+    continue_on_timeout: true
+  - action: notify.persistent_notification
+    data:
+      id: intercom_missed_call
+      title: Missed call at {{ now().strftime("%H:%M") }}
+      message: >-
+        Somebody rang and nobody answered.
+
+        ![Photo of the entrance]({{ state_attr('camera.home_snapshot', 'entity_picture') }})
+
+        {{ state_attr('sensor.home_call_history', 'unseen_calls') }} call(s) not seen yet.
+
+        [Open the intercom view](/lovelace/intercom)
+
+---
+alias: "Intercom: the calls were seen"
+id: intercom_calls_seen
+mode: single
+triggers:
+  - trigger: state
+    entity_id: sensor.home_call_history
+    attribute: unseen_calls
+    to: "0"
+actions:
+  - action: notify.persistent_notification
+    data:
+      message: clear_notification
+      data:
+        id: intercom_missed_call

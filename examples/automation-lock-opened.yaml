@@ -1,0 +1,31 @@
+# A record of every opening
+#
+# Each time a gate or a door is opened from Home Assistant, the integration
+# fires the event "bticino_easykit_lock_opened" with:
+#   lock_id    the id of the lock in the BTicino system
+#   lock_name  its name ("Gate", "Door", ...)
+#   entity_id  the button that was pressed (empty if the button is disabled)
+# This automation sends it to the phone and writes a line in the logbook.
+#
+# Replace `notify.mobile_app_my_phone` with your device.
+#
+# The protocol of the door entry system cannot tell whether the lock really
+# opened: the event means that the gateway accepted the command.
+
+alias: "Intercom: something was opened"
+id: intercom_lock_opened
+mode: single
+triggers:
+  - trigger: event
+    event_type: bticino_easykit_lock_opened
+actions:
+  - action: logbook.log
+    data:
+      name: Intercom
+      message: "{{ trigger.event.data.lock_name }} was opened from Home Assistant"
+      entity_id: "{{ trigger.event.data.entity_id }}"
+  - action: notify.mobile_app_my_phone
+    data:
+      title: Intercom
+      message: >-
+        {{ trigger.event.data.lock_name }} was opened at {{ now().strftime("%H:%M") }}
