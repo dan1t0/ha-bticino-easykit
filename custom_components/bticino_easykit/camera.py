@@ -71,7 +71,7 @@ class BticinoCamera(BticinoEntityBase, Camera):
 
     def __init__(self, hub: BticinoHub, description: BticinoCameraDescription) -> None:
         """Create the camera."""
-        super().__init__(hub, unique_suffix=description.key)
+        super().__init__(hub=hub, unique_suffix=description.key)
         self.entity_description = description
 
     async def async_camera_image(

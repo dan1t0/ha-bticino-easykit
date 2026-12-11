@@ -222,7 +222,8 @@ class SipListener:
     # --- Connection loop -----------------------------------------------------
 
     async def _run(self) -> None:
-        delay = self._reconnect_delay
+        # Read when first needed, so a changed delay applies to a running listener.
+        delay: float | None = None
         while not self._stopping:
             try:
                 await self._session()
@@ -238,6 +239,8 @@ class SipListener:
             if was_registered:
                 await self._run_callback(self._callbacks.on_disconnected)
             self.reconnect_attempts += 1
+            if delay is None:
+                delay = self._reconnect_delay
             await asyncio.sleep(delay)
             delay = min(delay * 1.5, MAX_RECONNECT_DELAY)
 

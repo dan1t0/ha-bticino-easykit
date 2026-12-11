@@ -246,7 +246,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
         self.last_event: tuple[str, datetime] | None = None
         self.event_sequence = 0
 
-        self._listeners: set[HubListener] = set()
+        self._state_listeners: set[HubListener] = set()
         self._ring_started_at: datetime | None = None
         self._last_call_id: str | None = None
         self._photo_pending = False
@@ -356,12 +356,12 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
     @callback
     def async_add_listener(self, listener: HubListener) -> Callable[[], None]:
         """Register a callback called whenever the state changes."""
-        self._listeners.add(listener)
-        return lambda: self._listeners.discard(listener)
+        self._state_listeners.add(listener)
+        return lambda: self._state_listeners.discard(listener)
 
     @callback
     def _async_notify(self, *_: Any) -> None:
-        for listener in tuple(self._listeners):
+        for listener in tuple(self._state_listeners):
             listener()
 
     @staticmethod
@@ -390,13 +390,13 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
                 )
             await asyncio.sleep(0.25)
 
-        self._schedule_token_refresh()
+        self._async_schedule_token_refresh()
         self._schedule_certificate_renewal()
         self.async_set_updated_data(self._maintenance_data())
 
     async def async_close(self) -> None:
         """Disconnect and cancel everything."""
-        self._listeners.clear()
+        self._state_listeners.clear()
         for handle in (
             self._ring_off_cancel,
             self._call_progress_cancel,
@@ -474,11 +474,15 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
             token = self.token
         return token.access_token
 
-    async def async_refresh_token(self) -> None:
-        """Get a new access token before the current one expires."""
+    async def async_refresh_token(self, *, due: bool = False) -> None:
+        """Get a new access token before the current one expires.
+
+        ``due`` is set by the timer that was planned for the expiry: when it
+        fires, the token is renewed without looking at the clock again.
+        """
         async with self._refresh_lock:
             token = self.token
-            if not token.is_expired:
+            if not due and not token.is_expired:
                 return
             try:
                 refreshed = await self.auth.refresh(token.refresh_token)
@@ -516,7 +520,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_scheduled_refresh(self) -> None:
         # A failed login starts the reauthentication flow; nothing else to do.
         with suppress(ConfigEntryAuthFailed), suppress(BticinoError):
-            await self.async_refresh_token()
+            await self.async_refresh_token(due=True)
 
     def _schedule_certificate_renewal(self, when: datetime | None = None) -> None:
         self._cancel(self._cert_renew_cancel)
@@ -725,7 +729,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
     def _async_set_event(self, event_type: str, moment: datetime) -> None:
         self.last_event = (event_type, moment)
         self.event_sequence += 1
-        self.hass.async_fire(
+        self.hass.bus.async_fire(
             EVENT_CALL, {"event_type": event_type, "time": moment.isoformat()}
         )
 
@@ -923,7 +927,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="open_failed"
             ) from err
-        self.hass.async_fire(EVENT_LOCK_OPENED, {"lock_id": lock_id})
+        self.hass.bus.async_fire(EVENT_LOCK_OPENED, {"lock_id": lock_id})
 
     async def async_set_ring_preview(self, enabled: bool) -> None:
         """Store the video preview setting (it applies from the next ring)."""

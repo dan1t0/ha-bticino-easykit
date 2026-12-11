@@ -95,7 +95,7 @@ class BticinoSensor(BticinoEntityBase, SensorEntity):
 
     def __init__(self, hub: BticinoHub, description: BticinoSensorDescription) -> None:
         """Create the sensor."""
-        super().__init__(hub, unique_suffix=description.key)
+        super().__init__(hub=hub, unique_suffix=description.key)
         self.entity_description = description
 
     @property

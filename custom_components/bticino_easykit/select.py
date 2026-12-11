@@ -21,7 +21,7 @@ class BticinoHistorySelect(BticinoEntityBase, SelectEntity):
 
     def __init__(self, hub: BticinoHub) -> None:
         """Create the select."""
-        super().__init__(hub, unique_suffix="history_entry")
+        super().__init__(hub=hub, unique_suffix="history_entry")
         self._time_zone = dt_util.get_time_zone(hub.hass.config.time_zone)
 
     def _option(self, call_time: datetime) -> str:

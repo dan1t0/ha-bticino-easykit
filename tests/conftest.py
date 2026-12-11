@@ -29,6 +29,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.x509.oid import NameOID
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
@@ -472,6 +473,12 @@ async def _stop_created_clients() -> AsyncIterator[None]:
     _CREATED.clear()
 
 
+@pytest.fixture
+def hass_config_dir(hass_tmp_config_dir: str) -> str:
+    """Use a temporary configuration folder: nothing is written in the repository."""
+    return hass_tmp_config_dir
+
+
 @pytest.fixture(autouse=True)
 def _loopback_only(monkeypatch: pytest.MonkeyPatch) -> None:
     """The test sandbox has no default route: announce the loopback address."""
@@ -496,10 +503,10 @@ async def sip_server_fixture(socket_enabled: None) -> AsyncIterator[FakeSipServe
 
 
 @pytest.fixture
-async def started_entry(
-    hass: HomeAssistant, sip_server: FakeSipServer, monkeypatch: pytest.MonkeyPatch
-) -> AsyncIterator[tuple[MockConfigEntry, BticinoHub]]:
-    """A loaded config entry, connected to the fake SIP server.
+def sip_patch(
+    sip_server: FakeSipServer, monkeypatch: pytest.MonkeyPatch
+) -> FakeSipServer:
+    """Point the integration at the fake SIP server.
 
     The protocol verifies the SIP server against the private Legrand root. For
     the tests that root is replaced by the certificate of the fake server, so
@@ -515,13 +522,29 @@ async def started_entry(
     monkeypatch.setattr(
         "custom_components.bticino_easykit.protocol.const.SIP_PORT", sip_server.port
     )
-    entry = MockConfigEntry(domain=DOMAIN, data=make_entry_data(), unique_id=PLANT_ID)
+    return sip_server
+
+
+def add_entry(hass: HomeAssistant, **overrides: Any) -> MockConfigEntry:
+    """Add a config entry with complete fake data."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, data=make_entry_data(**overrides), unique_id=PLANT_ID
+    )
     entry.add_to_hass(hass)
+    return entry
+
+
+@pytest.fixture
+async def started_entry(
+    hass: HomeAssistant, sip_patch: FakeSipServer
+) -> AsyncIterator[tuple[MockConfigEntry, BticinoHub]]:
+    """A loaded config entry, connected to the fake SIP server."""
+    entry = add_entry(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    await asyncio.wait_for(sip_server.registered.wait(), 10)
+    await asyncio.wait_for(sip_patch.registered.wait(), 10)
     yield entry, entry.runtime_data
-    if entry.state.recoverable:
+    if entry.state is not ConfigEntryState.NOT_LOADED:
         await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
 

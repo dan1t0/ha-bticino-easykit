@@ -69,10 +69,11 @@ class BticinoButton(BticinoEntityBase, ButtonEntity):
         translation_placeholders: dict[str, str] | None = None,
     ) -> None:
         """Create the button."""
-        super().__init__(hub, unique_suffix=description.key)
+        super().__init__(hub=hub, unique_suffix=description.key)
         self.entity_description = description
-        self._attr_translation_placeholders = translation_placeholders
         self._attr_confirmation = description.confirmation
+        if translation_placeholders:
+            self._attr_translation_placeholders = translation_placeholders
 
     async def async_press(self) -> None:
         """Run the action on the hub."""

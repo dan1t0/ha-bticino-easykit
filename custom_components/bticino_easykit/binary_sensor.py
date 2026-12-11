@@ -57,7 +57,7 @@ class BticinoBinarySensor(BticinoEntityBase, BinarySensorEntity):
         self, hub: BticinoHub, description: BticinoBinarySensorDescription
     ) -> None:
         """Create the sensor."""
-        super().__init__(hub, unique_suffix=description.key)
+        super().__init__(hub=hub, unique_suffix=description.key)
         self.entity_description = description
 
     @property

@@ -20,7 +20,7 @@ class BticinoRingPreviewSwitch(BticinoEntityBase, SwitchEntity):
 
     def __init__(self, hub: BticinoHub) -> None:
         """Create the switch."""
-        super().__init__(hub, unique_suffix="ring_preview")
+        super().__init__(hub=hub, unique_suffix="ring_preview")
 
     @property
     def is_on(self) -> bool:

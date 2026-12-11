@@ -26,7 +26,7 @@ class BticinoCallEvent(BticinoEntityBase, EventEntity):
 
     def __init__(self, hub: BticinoHub) -> None:
         """Create the event entity."""
-        super().__init__(hub, unique_suffix="call")
+        super().__init__(hub=hub, unique_suffix="call")
         self._last_sequence = hub.event_sequence
 
     @callback

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.core import callback
 
 from .coordinator import BticinoHub
@@ -18,8 +20,13 @@ class BticinoEntityBase:
 
     hub: BticinoHub
 
-    def __init__(self, hub: BticinoHub, *, unique_suffix: str) -> None:
-        """Attach the entity to the device of the plant."""
+    def __init__(
+        self, *args: Any, hub: BticinoHub, unique_suffix: str, **kwargs: Any
+    ) -> None:
+        """Initialize the entity class, then attach it to the plant's device."""
+        # The entity class first: it sets up its own state before anything
+        # reads an entity property.
+        super().__init__(*args, **kwargs)
         self.hub = hub
         self._attr_device_info = hub.device_info
         self._attr_unique_id = f"{hub.plant_id}_{unique_suffix}"

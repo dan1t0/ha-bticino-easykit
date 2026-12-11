@@ -28,7 +28,12 @@ PLATFORMS = (
 async def async_setup_entry(hass: HomeAssistant, entry: BticinoEntry) -> bool:
     """Set up one plant from a config entry."""
     hub = BticinoHub(hass, entry)
-    await hub.async_start()
+    try:
+        await hub.async_start()
+    except BaseException:
+        # Nothing may stay connected for an entry that is not loaded.
+        await hub.async_close()
+        raise
     entry.runtime_data = hub
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
