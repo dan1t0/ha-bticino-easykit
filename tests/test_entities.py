@@ -281,6 +281,26 @@ async def test_connectivity_sensor_follows_the_listener(
 # --- History ------------------------------------------------------------------------
 
 
+async def test_push_updates_are_immediate_and_listener_cleanup_stops_maintenance(
+    hass: HomeAssistant, started_entry
+) -> None:
+    entry, hub = started_entry
+    assert hub._listeners
+    assert hub._unsub_refresh is not None
+    hub.ringing = True
+    hub._async_notify()
+    assert state_of(hass, RINGING) == "on"
+    hub.ringing = False
+    hub._async_notify()
+    assert state_of(hass, RINGING) == "off"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert not hub._listeners
+    assert hub._unsub_refresh is None
+    hub.ringing = True
+    hub._async_notify()
+    assert hass.states.get(RINGING).attributes.get("restored") is True
+
+
 async def test_history_buttons_and_select(
     hass: HomeAssistant, started_entry, sip_server
 ) -> None:

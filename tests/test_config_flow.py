@@ -497,6 +497,8 @@ async def test_address_of_another_login_attempt_is_refused(
     ("kwargs", "error"),
     [
         ({"token_status": 400}, "invalid_auth"),
+        ({"token_status": 503}, "cannot_connect"),
+        ({"token_status": 429}, "cannot_connect"),
         ({"token_error": aiohttp.ClientConnectionError("offline")}, "cannot_connect"),
         ({"token_error": TimeoutError()}, "cannot_connect"),
     ],

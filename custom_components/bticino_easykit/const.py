@@ -12,7 +12,7 @@ LOGGER: Final[Logger] = getLogger(__package__)
 
 DOMAIN: Final = "bticino_easykit"
 # Must match the version in manifest.json (a test checks it).
-VERSION: Final = "0.1.0"
+VERSION: Final = "0.1.1"
 MANUFACTURER: Final = "BTicino"
 MODEL: Final = "EASY KIT Connected"
 

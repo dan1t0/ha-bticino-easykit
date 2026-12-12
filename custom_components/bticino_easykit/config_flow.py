@@ -332,7 +332,8 @@ class BticinoConfigFlow(ConfigFlow, domain=DOMAIN):
             self._token = await BticinoAuth(
                 async_get_clientsession(self.hass)
             ).exchange_code(code)
-        except BticinoAuthError:
+        except BticinoAuthError as err:
+            LOGGER.warning("BTicino token exchange failed: %s", err)
             return "invalid_auth"
         except BticinoError as err:
             LOGGER.debug("Cannot reach the BTicino login service: %s", err)

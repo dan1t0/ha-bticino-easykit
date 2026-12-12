@@ -38,7 +38,7 @@ from homeassistant.helpers.issue_registry import (
     async_delete_issue,
 )
 from homeassistant.helpers.storage import Store
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -123,7 +123,6 @@ MAINTENANCE_INTERVAL = timedelta(hours=1)
 REGISTRATION_WAIT_SECONDS = 20.0
 TOKEN_RETRY_SECONDS = 300.0
 
-type HubListener = Callable[[], None]
 type BticinoEntry = ConfigEntry["BticinoHub"]
 
 
@@ -251,7 +250,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
         self.last_event: tuple[str, datetime] | None = None
         self.event_sequence = 0
 
-        self._state_listeners: set[HubListener] = set()
+        self._maintenance_tasks: set[asyncio.Task[None]] = set()
         self._lock_names: dict[str, str] = {
             lock["id"]: lock["name"] or "Lock" for lock in self.locks
         }
@@ -367,15 +366,9 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     @callback
-    def async_add_listener(self, listener: HubListener) -> Callable[[], None]:
-        """Register a callback called whenever the state changes."""
-        self._state_listeners.add(listener)
-        return lambda: self._state_listeners.discard(listener)
-
-    @callback
     def _async_notify(self, *_: Any) -> None:
-        for listener in tuple(self._state_listeners):
-            listener()
+        if not self._closed:
+            self.async_update_listeners()
 
     @staticmethod
     def _cancel(handle: Callable[[], None] | None) -> None:
@@ -427,7 +420,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
     async def async_close(self) -> None:
         """Disconnect and cancel everything."""
         self._closed = True
-        self._state_listeners.clear()
+        await self.async_shutdown()
         for handle in (
             self._ring_off_cancel,
             self._call_progress_cancel,
@@ -440,6 +433,13 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
             self._save_cancel,
         ):
             self._cancel(handle)
+        self._token_refresh_cancel = None
+        self._cert_renew_cancel = None
+        tasks = tuple(self._maintenance_tasks)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
         for task in (self._photo_task, self._preview_photo_task):
             if task is not None:
                 task.cancel()
@@ -498,8 +498,13 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Periodic maintenance: make sure the login stays valid."""
-        if self.token.is_expired:
-            await self.async_refresh_token()
+        if not self._closed and self.token.is_expired:
+            try:
+                await self.async_refresh_token()
+            except BticinoError as err:
+                raise UpdateFailed(
+                    "BTicino credential maintenance unavailable"
+                ) from err
         return self._maintenance_data()
 
     async def async_access_token(self) -> str:
@@ -517,16 +522,22 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
         fires, the token is renewed without looking at the clock again.
         """
         async with self._refresh_lock:
+            if self._closed:
+                return
             token = self.token
             if not due and not token.is_expired:
                 return
             try:
                 refreshed = await self.auth.refresh(token.refresh_token)
             except BticinoAuthError as err:
+                if self._closed:
+                    return
                 # The refresh token was revoked or expired: log in again.
                 self.entry.async_start_reauth(self.hass)
                 raise ConfigEntryAuthFailed("The BTicino login expired") from err
             except BticinoError as err:
+                if self._closed:
+                    return
                 LOGGER.warning(
                     "Could not refresh the BTicino login token, "
                     "retrying in %s minutes: %s",
@@ -535,12 +546,16 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
                 )
                 self._async_schedule_token_refresh(TOKEN_RETRY_SECONDS)
                 raise
+            if self._closed:
+                return
             self.hass.config_entries.async_update_entry(
                 self.entry, data={**self.entry.data, CONF_TOKEN: refreshed.to_dict()}
             )
             self._async_schedule_token_refresh()
 
     def _async_schedule_token_refresh(self, delay: float | None = None) -> None:
+        if self._closed:
+            return
         self._cancel(self._token_refresh_cancel)
         if delay is None:
             delay = max(5.0, self.token.expires_at - REFRESH_SKEW - time.time())
@@ -552,7 +567,13 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
     def _async_refresh_token_later(self, _now: datetime) -> None:
         self._cancel(self._token_refresh_cancel)
         self._token_refresh_cancel = None
-        self.hass.async_create_task(self._async_scheduled_refresh(), eager_start=True)
+        if self._closed:
+            return
+        task = self.entry.async_create_background_task(
+            self.hass, self._async_scheduled_refresh(), "BTicino token refresh"
+        )
+        self._maintenance_tasks.add(task)
+        task.add_done_callback(self._maintenance_tasks.discard)
 
     async def _async_scheduled_refresh(self) -> None:
         # A failed login starts the reauthentication flow; nothing else to do.
@@ -560,6 +581,8 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
             await self.async_refresh_token(due=True)
 
     def _schedule_certificate_renewal(self, when: datetime | None = None) -> None:
+        if self._closed:
+            return
         self._cancel(self._cert_renew_cancel)
         now = dt_util.utcnow()
         if when is None:
@@ -574,7 +597,13 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
     def _async_certificate_due(self, _now: datetime) -> None:
         self._cancel(self._cert_renew_cancel)
         self._cert_renew_cancel = None
-        self.hass.async_create_task(self._async_scheduled_renewal(), eager_start=True)
+        if self._closed:
+            return
+        task = self.entry.async_create_background_task(
+            self.hass, self._async_scheduled_renewal(), "BTicino certificate renewal"
+        )
+        self._maintenance_tasks.add(task)
+        task.add_done_callback(self._maintenance_tasks.discard)
 
     async def _async_scheduled_renewal(self) -> None:
         # A failed login starts the reauthentication flow; nothing else to do.
@@ -583,15 +612,21 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_renew_certificate(self) -> None:
         """Ask BTicino for a new client certificate and reconnect with it."""
+        if self._closed:
+            return
         try:
             new_cert, new_key = await self._async_provision_certificate()
         except BticinoAuthError as err:
+            if self._closed:
+                return
             self.entry.async_start_reauth(self.hass)
             self._schedule_certificate_renewal(dt_util.utcnow() + timedelta(days=1))
             raise ConfigEntryAuthFailed(
                 "Cannot renew the certificate: login expired"
             ) from err
         except BticinoError as err:
+            if self._closed:
+                return
             LOGGER.warning(
                 "Could not renew the BTicino certificate, retrying in %s days: %s",
                 CERTIFICATE_RECHECK_INTERVAL.days,
@@ -602,6 +637,8 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
             )
             return
 
+        if self._closed:
+            return
         self.hass.config_entries.async_update_entry(
             self.entry,
             data={
@@ -615,8 +652,15 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
         self.controls.update_certificates(new_cert, new_key)
         self.video.update_certificates(new_cert, new_key)
         await self.video.async_close()
+        if self._closed:
+            return
         await self.listener.stop()
+        if self._closed:
+            return
         await self.listener.start()
+        if self._closed:
+            await self.listener.stop()
+            return
         self._schedule_certificate_renewal()
         self.async_set_updated_data(self._maintenance_data())
 
@@ -658,8 +702,12 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
         self._async_notify()
 
     async def _async_disconnected(self) -> None:
+        if self._closed:
+            return
         self._async_set_ringing(False)
         await self._async_stop_preview()
+        if self._closed:
+            return
         if self._connectivity_issue_cancel is None:
             self._connectivity_issue_cancel = async_call_later(
                 self.hass,
@@ -672,7 +720,7 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
     def _async_create_connectivity_issue(self, _now: datetime) -> None:
         self._cancel(self._connectivity_issue_cancel)
         self._connectivity_issue_cancel = None
-        if self.connected:
+        if self._closed or self.connected:
             return
         async_create_issue(
             self.hass,

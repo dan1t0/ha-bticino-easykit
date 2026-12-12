@@ -555,6 +555,137 @@ async def test_early_media_needs_a_usable_offer(sip_server, h264_stream) -> None
 # --- Controller ---------------------------------------------------------------------
 
 
+async def test_stop_preview_preserves_a_live_call(sip_server, h264_stream) -> None:
+    relay = await start_relay(h264_stream)
+    answering_server(sip_server, relay, relay.inline_key, [])
+    controller = make_controller(sip_server)
+    stream = await controller.running_stream()
+    try:
+        await controller.stop_preview()
+        assert controller.stream is stream and stream.active
+        assert not sip_server.requests("BYE")
+    finally:
+        await controller.async_close()
+        await relay.stop()
+
+
+@pytest.mark.parametrize("prefer_live", [False, True])
+async def test_waiting_snapshot_does_not_block_preview_stop(
+    sip_server, monkeypatch, prefer_live
+) -> None:
+    relay = await FakeRelay(make_inline_key()).start()
+    # Valid RTP header but no H.264 payload: neither capture path gets a frame.
+    relay.packets = [b"\x80\x60" + b"\x00" * 10]
+    controller = make_controller(sip_server)
+    stream = controller._new_stream()
+    controller._stream = stream
+    await stream.start_early_media(parse_sdp(sdp_offer(relay.port, relay.inline_key)))
+    subscription = stream.subscribe() if prefer_live else None
+    waiting = asyncio.Event()
+    method = "next_live_frame" if prefer_live else "capture_keyframe"
+    capture = getattr(stream, method)
+
+    async def wait_for_frame(timeout):
+        waiting.set()
+        return await capture(timeout)
+
+    monkeypatch.setattr(stream, method, wait_for_frame)
+    snapshot = asyncio.create_task(controller.async_snapshot(prefer_live=prefer_live))
+    try:
+        await asyncio.wait_for(waiting.wait(), 1)
+        await asyncio.wait_for(controller.stop_preview(), 1)
+        assert controller.stream is None and not stream.active
+        assert not snapshot.done()
+        assert not sip_server.requests("INVITE")
+    finally:
+        snapshot.cancel()
+        await asyncio.gather(snapshot, return_exceptions=True)
+        if subscription is not None:
+            subscription.close()
+        await controller.async_close()
+        await relay.stop()
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_ephemeral_snapshot_failure_releases_its_call(sip_server, cancel) -> None:
+    relay = await FakeRelay(make_inline_key()).start()
+    relay.packets = [b"\x80\x60" + b"\x00" * 10]
+    answering_server(sip_server, relay, relay.inline_key, [])
+    controller = make_controller(sip_server)
+    snapshot = asyncio.create_task(controller.async_snapshot(timeout=0.2))
+    try:
+        await eventually(lambda: len(sip_server.requests("ACK")) == 2)
+        if cancel:
+            snapshot.cancel()
+        with pytest.raises(asyncio.CancelledError if cancel else BticinoVideoError):
+            await snapshot
+        assert controller.stream is None
+        await eventually(lambda: len(sip_server.requests("BYE")) == 1)
+        assert len(sip_server.requests("INVITE")) == 2
+    finally:
+        await controller.async_close()
+        await relay.stop()
+
+
+async def test_close_waits_for_an_inflight_idle_stop(
+    sip_server, h264_stream, monkeypatch
+) -> None:
+    relay = await start_relay(h264_stream)
+    answering_server(sip_server, relay, relay.inline_key, [])
+    controller = make_controller(sip_server, idle_timeout=0)
+    stream = await controller.running_stream()
+    stopping = asyncio.Event()
+    release = asyncio.Event()
+    stop = stream.stop
+
+    async def delayed_stop():
+        stopping.set()
+        await release.wait()
+        await stop()
+
+    monkeypatch.setattr(stream, "stop", delayed_stop)
+    subscription = stream.subscribe()
+    subscription.close()
+    await asyncio.wait_for(stopping.wait(), 1)
+    assert controller.stream is None
+    assert len(controller._background) == 1
+    closing = asyncio.create_task(controller.async_close())
+    try:
+        await asyncio.sleep(0)
+        assert not closing.done()
+        release.set()
+        await asyncio.wait_for(closing, 1)
+        assert not controller._background and not stream.active
+        await eventually(lambda: len(sip_server.requests("BYE")) == 1)
+    finally:
+        release.set()
+        await closing
+        await relay.stop()
+
+
+async def test_idle_stop_handles_callback_failure(
+    sip_server, h264_stream, caplog
+) -> None:
+    relay = await start_relay(h264_stream)
+    answering_server(sip_server, relay, relay.inline_key, [])
+    controller = make_controller(sip_server, idle_timeout=0)
+    stream = await controller.running_stream()
+
+    def failed_callback():
+        raise RuntimeError("idle callback failed")
+
+    controller.on_stopped = failed_callback
+    try:
+        subscription = stream.subscribe()
+        subscription.close()
+        await eventually(lambda: "idle callback failed" in caplog.text)
+        assert not controller._background and not stream.active
+        assert controller.stream is None
+    finally:
+        await controller.async_close()
+        await relay.stop()
+
+
 async def test_controller_takes_an_ephemeral_snapshot(sip_server, h264_stream) -> None:
     relay = await start_relay(h264_stream)
     calls: list[str] = []

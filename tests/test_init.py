@@ -6,6 +6,7 @@ import asyncio
 import base64
 from datetime import UTC, datetime, timedelta
 import json
+from unittest.mock import AsyncMock
 
 import aiohttp
 from cryptography import x509
@@ -14,7 +15,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.bticino_easykit.const import (
     CONF_CLIENT_CERTIFICATE,
@@ -22,7 +23,11 @@ from custom_components.bticino_easykit.const import (
     CONF_TOKEN,
     DOMAIN,
 )
-from custom_components.bticino_easykit.coordinator import CallRecord
+from custom_components.bticino_easykit.coordinator import (
+    MAINTENANCE_INTERVAL,
+    CallRecord,
+)
+from custom_components.bticino_easykit.protocol import Token
 from custom_components.bticino_easykit.protocol.auth import TOKEN_URL
 from custom_components.bticino_easykit.protocol.const import API_BASE_URL
 from tests.conftest import (
@@ -415,9 +420,9 @@ async def test_a_certificate_for_another_key_is_refused(
 
 
 async def test_periodic_maintenance_renews_an_expired_token(
-    hass: HomeAssistant, aioclient_mock, started_entry
+    hass: HomeAssistant, aioclient_mock, started_entry, freezer, timers
 ) -> None:
-    entry, hub = started_entry
+    entry, _hub = started_entry
     aioclient_mock.post(
         TOKEN_URL, json={"access_token": NEW_ACCESS_TOKEN, "expires_in": 3600}
     )
@@ -425,8 +430,169 @@ async def test_periodic_maintenance_renews_an_expired_token(
     hass.config_entries.async_update_entry(
         entry, data={**entry.data, CONF_TOKEN: {**old, "expires_at": 1}}
     )
-    await hub.async_refresh()
+    # The expiry timer is captured; only the real coordinator interval can run.
+    freezer.tick(MAINTENANCE_INTERVAL + timedelta(seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.data[CONF_TOKEN]["access_token"] == NEW_ACCESS_TOKEN
+
+
+@pytest.mark.parametrize("html", [False, True])
+async def test_service_unavailable_refresh_retries_without_reauth(
+    hass, aioclient_mock, started_entry, timers, html
+) -> None:
+    entry, hub = started_entry
+    if html:
+        aioclient_mock.post(TOKEN_URL, status=503, text="<html>Unavailable</html>")
+    else:
+        aioclient_mock.post(TOKEN_URL, status=503, json={"error": "server_error"})
+    hub._async_refresh_token_later(datetime.now(UTC))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(aioclient_mock.mock_calls) == 1
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert entry.data[CONF_TOKEN]["access_token"] == ACCESS_TOKEN
+    assert timers.planned(hub._async_refresh_token_later)[-1] == pytest.approx(300)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(
+        TOKEN_URL, json={"access_token": NEW_ACCESS_TOKEN, "expires_in": 3600}
+    )
+    hub._async_refresh_token_later(datetime.now(UTC))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.data[CONF_TOKEN]["access_token"] == NEW_ACCESS_TOKEN
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+
+
+async def test_hourly_outage_is_expected_and_schedules_retry(
+    hass, aioclient_mock, started_entry, freezer, timers, caplog
+) -> None:
+    entry, hub = started_entry
+    old = entry.data[CONF_TOKEN]
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_TOKEN: {**old, "expires_at": 1}}
+    )
+    aioclient_mock.post(TOKEN_URL, status=503, text="<html>Unavailable</html>")
+    freezer.tick(MAINTENANCE_INTERVAL + timedelta(seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not hub.last_update_success
+    assert "Unexpected error fetching" not in caplog.text
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert timers.planned(hub._async_refresh_token_later)[-1] == pytest.approx(300)
+
+
+@pytest.mark.parametrize("renew", [False, True])
+async def test_unload_cancels_inflight_maintenance(
+    hass, started_entry, timers, monkeypatch, renew
+) -> None:
+    """An actual scheduled task must not survive unloading the entry."""
+    entry, hub = started_entry
+    entered = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def blocked(*_args):
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    if renew:
+        monkeypatch.setattr(hub, "_async_provision_certificate", blocked)
+        hub._async_certificate_due(datetime.now(UTC))
+    else:
+        monkeypatch.setattr(hub.auth, "refresh", blocked)
+        hub._async_refresh_token_later(datetime.now(UTC))
+    await asyncio.wait_for(entered.wait(), 5)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert cancelled.is_set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not hub._maintenance_tasks
+    assert not hub.connected
+    assert hub._token_refresh_cancel is None
+    assert hub._cert_renew_cancel is None
+    planned = (len(timers.delays), len(timers.points))
+    # Even a timer callback already queued when unload began is harmless.
+    hub._async_refresh_token_later(datetime.now(UTC))
+    hub._async_certificate_due(datetime.now(UTC))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (len(timers.delays), len(timers.points)) == planned
+
+
+@pytest.mark.parametrize("renew", [False, True])
+async def test_unload_during_unmanaged_maintenance_does_not_resume(
+    hass, started_entry, timers, monkeypatch, renew
+) -> None:
+    """Also guard work awaited directly rather than owned by the timer."""
+    entry, hub = started_entry
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    old_data = dict(entry.data)
+
+    async def blocked(*_args):
+        entered.set()
+        await release.wait()
+        if renew:
+            return make_certificate()
+        return Token.from_dict(
+            {**hub.token.to_dict(), "access_token": NEW_ACCESS_TOKEN}
+        )
+
+    start = AsyncMock()
+    monkeypatch.setattr(hub.listener, "start", start)
+    if renew:
+        monkeypatch.setattr(hub, "_async_provision_certificate", blocked)
+        task = asyncio.create_task(hub.async_renew_certificate())
+    else:
+        monkeypatch.setattr(hub.auth, "refresh", blocked)
+        task = asyncio.create_task(hub.async_refresh_token(due=True))
+    await asyncio.wait_for(entered.wait(), 5)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    planned = (len(timers.delays), len(timers.points))
+    release.set()
+    await task
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.data == old_data
+    assert (len(timers.delays), len(timers.points)) == planned
+    start.assert_not_awaited()
+    assert not hub.connected
+
+
+@pytest.mark.parametrize("stage", ["video_close", "listener_stop", "listener_start"])
+async def test_unload_during_certificate_reconnect(
+    hass, started_entry, timers, monkeypatch, stage
+) -> None:
+    """Closing during any reconnect await must not leave a restarted listener."""
+    entry, hub = started_entry
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    monkeypatch.setattr(
+        hub, "_async_provision_certificate", AsyncMock(return_value=make_certificate())
+    )
+    target, method = {
+        "video_close": (hub.video, "async_close"),
+        "listener_stop": (hub.listener, "stop"),
+        "listener_start": (hub.listener, "start"),
+    }[stage]
+    original = getattr(target, method)
+
+    async def blocked_once():
+        await original()
+        if not entered.is_set():
+            entered.set()
+            await release.wait()
+
+    monkeypatch.setattr(target, method, blocked_once)
+    task = asyncio.create_task(hub.async_renew_certificate())
+    await asyncio.wait_for(entered.wait(), 5)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    planned = (len(timers.delays), len(timers.points))
+    release.set()
+    await task
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not hub.connected
+    assert hub.listener._task is None or hub.listener._task.done()
+    assert (len(timers.delays), len(timers.points)) == planned
 
 
 async def test_long_outage_creates_a_repair_that_goes_away_when_back(

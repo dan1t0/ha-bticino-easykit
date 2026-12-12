@@ -222,3 +222,53 @@ async def test_network_failures_are_not_authentication_errors(
     aioclient_mock.post(TOKEN_URL, exc=TimeoutError())
     with pytest.raises(BticinoTimeoutError):
         await auth.refresh(REFRESH_TOKEN)
+
+
+async def test_token_error_exposes_only_safe_identifiers(hass, aioclient_mock) -> None:
+    aioclient_mock.post(
+        TOKEN_URL,
+        status=400,
+        json={
+            "error": "secret-in-error",
+            "error_description": "AADB2C90085 secret-code user@example.test password",
+        },
+    )
+    with pytest.raises(BticinoAuthError) as caught:
+        await BticinoAuth(async_get_clientsession(hass)).exchange_code("private-code")
+    message = str(caught.value)
+    assert "AADB2C90085" in message
+    assert "unknown_error" in message
+    for secret in (
+        "secret-in-error",
+        "secret-code",
+        "user@example.test",
+        "password",
+        "private-code",
+    ):
+        assert secret not in message
+
+
+@pytest.mark.parametrize("status", [408, 429, 500, 502, 503])
+async def test_temporary_token_outage_is_not_expired_login(
+    hass, aioclient_mock, status
+) -> None:
+    aioclient_mock.post(
+        TOKEN_URL, status=status, text="<html>private gateway error</html>"
+    )
+    with pytest.raises(BticinoConnectionError, match=str(status)) as caught:
+        await BticinoAuth(async_get_clientsession(hass)).refresh(REFRESH_TOKEN)
+    assert "private" not in str(caught.value)
+
+
+@pytest.mark.parametrize("error", ["server_error", "temporarily_unavailable"])
+async def test_transient_oauth_error_is_retriable(hass, aioclient_mock, error) -> None:
+    aioclient_mock.post(TOKEN_URL, status=400, json={"error": error})
+    with pytest.raises(BticinoConnectionError):
+        await BticinoAuth(async_get_clientsession(hass)).refresh(REFRESH_TOKEN)
+
+
+@pytest.mark.parametrize("error", [["invalid_grant"], {"message": "private"}, None])
+async def test_malformed_oauth_error_remains_safe(hass, aioclient_mock, error) -> None:
+    aioclient_mock.post(TOKEN_URL, status=400, json={"error": error})
+    with pytest.raises(BticinoAuthError, match="unknown_error"):
+        await BticinoAuth(async_get_clientsession(hass)).exchange_code("private-code")

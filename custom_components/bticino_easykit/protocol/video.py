@@ -1197,6 +1197,7 @@ class VideoController:
         self._stream: VideoStream | None = None
         self._start_task: asyncio.Task[None] | None = None
         self._idle_handle: asyncio.TimerHandle | None = None
+        self._background: set[asyncio.Task[None]] = set()
         # Serializes dialling: only one call to the panel is set up at a time.
         self._dial_lock = asyncio.Lock()
         self.on_preview_ended: Callable[[str], Awaitable[None]] | None = None
@@ -1265,8 +1266,19 @@ class VideoController:
         ):
             loop = asyncio.get_running_loop()
             self._idle_handle = loop.call_later(
-                self._idle_timeout, lambda: loop.create_task(self.async_stop_live())
+                self._idle_timeout, self._stop_idle_stream
             )
+
+    def _stop_idle_stream(self) -> None:
+        self._idle_handle = None
+        task = asyncio.create_task(self.async_stop_live())
+        self._background.add(task)
+        task.add_done_callback(self._idle_stop_done)
+
+    def _idle_stop_done(self, task: asyncio.Task[None]) -> None:
+        self._background.discard(task)
+        if not task.cancelled() and (error := task.exception()) is not None:
+            _LOGGER.warning("Could not stop the idle video stream: %s", error)
 
     # --- Live video -----------------------------------------------------------
 
@@ -1387,9 +1399,11 @@ class VideoController:
     async def stop_preview(self) -> None:
         """Stop the ring preview when the call is over."""
         async with self._dial_lock:
-            stream, self._stream = self._stream, None
-        if stream is not None:
-            await stream.stop()
+            stream = self._stream
+            if stream is None or not stream.is_early_media:
+                return
+            self._stream = None
+        await stream.stop()
 
     # --- Snapshots ------------------------------------------------------------
 
@@ -1404,11 +1418,14 @@ class VideoController:
         """
         async with self._dial_lock:
             stream = self._stream
-            if stream is not None and stream.active:
-                if prefer_live and stream.viewer_count:
-                    return await stream.next_live_frame(timeout)
-                return await stream.capture_keyframe(timeout)
-            ephemeral = self._new_stream()
+            if stream is None or not stream.active:
+                stream = None
+                ephemeral = self._new_stream()
+        # A slow frame must not prevent a ring preview from being stopped.
+        if stream is not None:
+            if prefer_live and stream.viewer_count:
+                return await stream.next_live_frame(timeout)
+            return await stream.capture_keyframe(timeout)
         try:
             await ephemeral.start_call(
                 camera_id=self.camera_id,
@@ -1428,6 +1445,10 @@ class VideoController:
         task, self._start_task = self._start_task, None
         if task is not None:
             task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        # An idle stop may already own a detached stream. Let it finish cleanup.
+        if self._background:
+            await asyncio.gather(*self._background, return_exceptions=True)
         stream, self._stream = self._stream, None
         if stream is not None:
             await stream.stop()

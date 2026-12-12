@@ -223,6 +223,12 @@ class BticinoAuth:
                 timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
             ) as response:
                 status = response.status
+                # Gateway outages and rate limiting do not revoke a login.
+                # Classify before parsing: gateways often return HTML.
+                if status >= 500 or status in (408, 429):
+                    raise BticinoConnectionError(
+                        f"The login service is unavailable (HTTP {status})"
+                    )
                 try:
                     payload = await response.json(content_type=None)
                 except ValueError as err:
@@ -240,9 +246,33 @@ class BticinoAuth:
             ) from err
 
         if status != 200:
+            # Only known identifiers may leave the response: descriptions can
+            # contain account data or echo credentials.
             error = payload.get("error") if isinstance(payload, dict) else None
+            if not isinstance(error, str) or error not in {
+                "invalid_grant",
+                "invalid_request",
+                "invalid_client",
+                "unauthorized_client",
+                "access_denied",
+                "server_error",
+                "temporarily_unavailable",
+                "invalid_scope",
+            }:
+                error = "unknown_error"
+            description = (
+                str(payload.get("error_description", ""))
+                if isinstance(payload, dict)
+                else ""
+            )
+            identifiers = sorted(set(re.findall(r"\bAADB2C[0-9]{5,8}\b", description)))
+            if error in {"server_error", "temporarily_unavailable"}:
+                raise BticinoConnectionError(
+                    f"The login service is unavailable (HTTP {status}, {error})"
+                )
             raise BticinoAuthError(
-                f"The token request was rejected (HTTP {status}, {error})"
+                f"The token request was rejected (HTTP {status}, {error}, "
+                f"B2C: {', '.join(identifiers) or 'none'})"
             )
         if not isinstance(payload, dict):
             raise BticinoAuthError("The token response is not a JSON object")
