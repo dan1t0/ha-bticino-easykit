@@ -1,16 +1,17 @@
-# First release: what to do, in order
+# Release checklist
 
 Everything here needs the GitHub account `dan1t0` and can be done from the
-repository folder. Nothing on this page has been done yet: the release is
-**waiting for the author**.
+repository folder. The first experimental release, `v0.1.0`, has already been
+published and the integration is on `main`. For subsequent releases, choose a
+new version and follow this checklist after reviewing changes and test results.
 
 ## 0. What is where now
 
 - The code: branch `feature/native-ha-integration`, pushed to GitHub.
-- `main` on GitHub is still the add-on (upstream).
-- The tests, hassfest and the HACS action pass on that branch (see
-  [TEST_REPORT.md](TEST_REPORT.md)); the only failing check is the licence,
-  which GitHub reads from `main`.
+- `main` on GitHub contains the native integration; the old add-on is preserved
+  under `addon-reference/`.
+- Tests, hassfest, HACS validation and MIT detection passed for `v0.1.0`.
+  New changes need new validation; see [TEST_REPORT.md](TEST_REPORT.md).
 
 ## 1. Merge the branch into main
 
@@ -31,8 +32,9 @@ It must say `"key": "mit"`.
 
 ## 2. Tag the release
 
-The tag, the manifest and `hacs.json` must all say the same version:
-`0.1.0` (it already does in both files). A release, not only a tag:
+The tag must match the integration version in `manifest.json`. `hacs.json`
+declares the minimum Home Assistant version, not the integration version.
+The following is the historical first-release example; never move or reuse it:
 
 ```sh
 git tag v0.1.0
@@ -40,13 +42,13 @@ git push origin v0.1.0
 ```
 
 Then on GitHub: *Releases > Draft a new release > choose the tag > **mark it as
-a pre-release*** — the integration has not run on a real door entry system yet
+a pre-release*** while hardware coverage is limited
 ([TEST_REPORT.md](TEST_REPORT.md)).
 
 The release notes should say, in short:
 
 - what it is: the add-on as a native integration, for every installation type;
-- that this version is verified by simulation only, as a pre-release;
+- which checks are simulated and which have been reported on real hardware;
 - that the lock buttons are disabled until enabled, on purpose;
 - that the add-on can be uninstalled once the integration works.
 
@@ -80,7 +82,8 @@ of hassfest. The three GitHub settings the checks read are already in place
   kit.
 - When a new Home Assistant comes out: install it, bump `pytest-homeassistant`
   in `requirements_test.txt`, run the tests, fix, and bump `version` in the
-  manifest, `hacs.json` and the tag together. Dependabot proposes the bumps;
+  manifest and use a matching new tag. Update the HA minimum in `hacs.json`
+  only if compatibility requires it. Dependabot proposes the bumps;
   the tests say if they hold.
 - The certificate of the SIP root is pinned and valid to 2036: if BTicino
   changes it, the option *Extra CA certificate* is the escape hatch for users

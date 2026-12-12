@@ -49,6 +49,12 @@ On Home Assistant Container the configuration folder is the one mounted at
    address from the address bar — it starts with `com.legrandgroup.diy://` —
    and paste it in the dialog.
 
+   If the browser does not expose the final app-scheme URL (notably on mobile),
+   use the optional [CLI helper](../tools/README.md) with the link from the
+   **same still-open HA dialog**. Do not use `--diagnose` for a code you intend
+   to paste: diagnosis consumes it. Neither the authorize link nor its decoded
+   `redirect_uri` value is the final callback containing `code=`.
+
    **Guided login.** Home Assistant serves the same login page on your network
    for ten minutes, and catches the result by itself. Open the link from a
    device on your home network, log in, and the dialog continues on its own.
@@ -104,7 +110,7 @@ Second, the *Download diagnostics* of the integration entry shows what it sees
 | `invalid_redirect_url` | What was pasted is not the address after the login. | Copy the whole address from the address bar, starting with `com.legrandgroup.diy://`. |
 | `state_mismatch` | The address belongs to another login attempt. | Start again, and use the link of *this* dialog. |
 | `login_rejected` | BTicino refused the login, or you used *Sign up* instead of *Sign in*. | Log in with the account of the *Door Entry EASYKIT* app. |
-| `invalid_auth` after a guided login | The one-time code was already used, or expired. | The dialog offers a new link: log in again from there. |
+| `invalid_auth` | BTicino rejected the token exchange (for example, an expired or used code). | Use a fresh code from the same flow. If it repeats, inspect the safe `BTicino token exchange failed` log identifier; do not keep guessing or share the callback URL. |
 | `port_in_use` | Another program uses the port of the guided page. | Enter another port in the dialog. |
 | `cannot_connect` | Home Assistant cannot reach BTicino. | Check the Internet connection of Home Assistant. |
 | `no_plants` | The account has no door entry system. | Pair the system with the *Door Entry EASYKIT* app first. |

@@ -9,7 +9,7 @@ has a reason.
 | | Add-on | Integration |
 | --- | --- | --- |
 | Runs on | Home Assistant OS, Supervised | Any installation type, including Container and Core |
-| Needs | Supervisor, Ingress, the MQTT service of the Supervisor, Mosquitto, an ffmpeg container, Node.js | Nothing but Home Assistant 2026.12.0 |
+| Needs | Supervisor, Ingress, MQTT/Mosquitto, ffmpeg and Node.js | Home Assistant 2026.12.0 and its Python/video dependencies; no separately deployed broker or video service |
 | The button in the README | "Add app repository" — refuses anything that is not Home Assistant OS | The Marketplace / HACS, or copy a folder |
 | After the install | Configure the add-on, log in from its page | The usual dialog of an integration |
 
@@ -37,9 +37,9 @@ has a reason.
 | --- | --- | --- |
 | TLS to the SIP service | Verification disabled | On, against the pinned Legrand root |
 | Photos of visitors | In `www`, served without a login | Private storage, served to signed-in users only |
-| The local login page | Up while the add-on runs, no gate | Up to ten minutes, closed to other clients |
-| Secrets in logs | Possible in debug paths | Never; the diagnostics are checked by a test |
-| Opening | Any MQTT client on the network could send the topic | Only the locks of this system, never the same command twice in three seconds |
+| The local login page | Up while the add-on runs, no gate | Up to ten minutes, state/cookie-gated; plain HTTP on a trusted network only |
+| Secrets in logs | Possible in debug paths | Raw auth responses are excluded; diagnostics redaction is regression-tested |
+| Opening | MQTT authorization depends on broker credentials and ACLs | Only discovered locks; concurrent duplicate presses are suppressed; normal HA authorization still applies |
 
 See [SECURITY.md](../SECURITY.md) for the details.
 

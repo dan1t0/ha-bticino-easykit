@@ -13,12 +13,37 @@ with one custom integration that runs inside Home Assistant: no Supervisor, no a
 no MQTT broker, no Node.js, no ffmpeg. It works on every installation type.
 
 > [!IMPORTANT]
-> **Experimental: this integration has not run on a real door entry system yet.** It
-> was built from the add-on above and from the library that add-on uses, and it is
-> covered by automated tests against a simulated BTicino service (see the
-> [test report](docs/TEST_REPORT.md)). No BTicino account and no hardware were
-> available while it was written. Try it on a door entry system that is not your
-> only way in, and keep the app or a key at hand.
+> **Experimental, with initial real-device verification.** The maintainer has
+> confirmed login, snapshots, live video, opening, call history, automatic token
+> renewal over eight hours, and reconnection after restarting Home Assistant
+> Container. This is one installation, not a compatibility guarantee for every kit.
+> Other paths are covered by simulated tests; see the [test report](docs/TEST_REPORT.md).
+> Keep the official app or a key available.
+
+## What this fork changes
+
+Based on [Gapman1980's add-on](https://github.com/Gapman1980/ha-bticino-easykit)
+and [Simone Di Maio's BTicinoDoorEntry library](https://github.com/s-dimaio/BTicinoDoorEntry),
+this fork ports the protocol to Python and replaces the Supervisor/MQTT bridge
+with native Home Assistant entities. It adds verified SIP TLS, private photo
+storage, automatic credential renewal and guarded opening buttons. It supports
+more Home Assistant installation types, **not additional door-entry product families**;
+the BTicino cloud is still required. See the [comparison](docs/FEATURE_PARITY.md)
+and [source mapping and credits](docs/UPSTREAM.md).
+
+### New in v0.1.1
+
+Live viewing now survives ring-preview cleanup, temporary login-service outages
+are retried without forcing another login, and reloading cancels pending
+credential maintenance safely. The hourly maintenance backstop is restored,
+and waiting for a photo no longer holds the video-control lock.
+
+This release also adds an optional [CLI login helper](tools/README.md), documents
+Home Assistant's built-in debug logging controls, and distinguishes owner-reported
+hardware checks from simulations. Validation: **297 integration tests and 17
+offline CLI tests**, plus an independent Anthropic review. See the
+[changelog](docs/CHANGELOG.md). Existing installations should retain their login
+and entities; this update is still an experimental pre-release.
 
 ## What you get
 
@@ -87,7 +112,10 @@ the category, install, and continue under [Set up](#set-up).
    *Sign up*). Home Assistant never sees your password.
    - **Log in on the BTicino page (recommended).** Open the link in a new tab and log
      in. The browser then cannot open the Door Entry app and shows an error page: copy
-     the whole address from the address bar and paste it in the dialog.
+      the whole address from the address bar and paste it in the dialog.
+      Some mobile browsers do not expose that final address. The optional
+      [CLI login helper](tools/README.md) can generate it using the same dialog's
+      link; never share its output, which contains a one-use login code.
    - **Guided login.** Home Assistant serves the login page on your home network for
      ten minutes and catches the result by itself. That page is not encrypted: your
      BTicino password crosses your home network as plain text. Use it only on a network
@@ -176,7 +204,8 @@ record of the openings, an alert when the connection is lost: see
 
 - The connection to BTicino is verified: the certificate of the SIP server is checked
   against the Legrand root that signed it. TLS verification is never turned off.
-- Your BTicino password is typed on the official page only. Tokens and the SIP
+- In the browser login, your password is typed on the official page (or its
+  guided local proxy). The optional CLI helper reads it locally. Tokens and the SIP
   credentials live in the config entry, which is where Home Assistant keeps them.
 - Photos are served only to signed-in users, never from the public `www` folder.
 - Logs and diagnostics carry no token, password or key.
@@ -184,6 +213,18 @@ record of the openings, an alert when the connection is lost: see
   that started it.
 
 Details and the review of the original code: [SECURITY.md](SECURITY.md).
+
+### Debug logging on/off
+
+Open **Settings > Devices & services > BTicino EASYKIT > three-dot menu >
+Enable debug logging**, reproduce the problem, then **Disable debug logging**
+and download the log when offered. This uses Home Assistant's existing controls;
+the integration does not create a separate, unbounded log archive. Debug logging
+is for a short diagnostic session, not permanent recording.
+
+If Home Assistant runs with log files disabled (`HA_DISABLE_LOG_FILE`), the
+download may be unavailable; consult the container logs instead. Review any log
+before sharing it, and never attach `.env`, a login callback URL or `.storage`.
 
 ## Not supported
 
@@ -213,5 +254,6 @@ owners, who are not affiliated with this project.
 - [Security](SECURITY.md)
 - [What is tested, and what is not](docs/TEST_REPORT.md)
 - [Compared with the add-on](docs/FEATURE_PARITY.md)
-- [How to make the first release](docs/RELEASE.md) (for the maintainer)
+- [Release checklist](docs/RELEASE.md) (for the maintainer)
 - [The independent review before the release](docs/JUDGE_REVIEW.md)
+- [Changes and release notes](docs/CHANGELOG.md)

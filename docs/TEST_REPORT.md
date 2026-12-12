@@ -1,16 +1,48 @@
 # Test report
 
-What was tested, how, and what was not. This integration has **not run on a real
-door entry system**: there was no BTicino account and no hardware available
-while it was written. Everything below is a simulation, except where "real" is
-written.
+What was tested, how, and what was not. Initial development used simulated
+services and an isolated HA Container; subsequent checks on the maintainer's
+physical installation are recorded separately below. A user-reported success
+is not an automated hardware test or a compatibility guarantee.
+
+## Physical installation: maintainer-reported checks
+
+Reported on 2026-12-12 using Home Assistant Container, after installing the
+login-diagnostic build (the existing integration plus safe authentication-error
+logging). The exact panel model and full HA version were not recorded.
+
+| Check | Result |
+| --- | --- |
+| Account login and setup | Pass, using the CLI helper and the matching HA flow state |
+| On-demand photo and live video | Pass |
+| Opening a door | Pass; performed by the owner, not by automated tests |
+| Call history and visible photos | Pass; individual call classifications not yet verified |
+| Automatic access-token refresh | Reported working after eight hours |
+| HA Container restart | Reconnected without another login |
+
+Still pending on hardware: controlled Internet outage recovery, all ring/missed/
+answered-elsewhere classifications, multiple-viewer and extended-stream checks,
+and the annual certificate renewal. Browser-only manual and guided login remain
+problematic in the reported environment; the precise cause of the earlier HA
+token-exchange failure was not established.
 
 ## The automated test suite
 
+Current maintenance candidate (HA 2026.12.2): **297 integration tests pass** in
+65 seconds, plus **17 offline CLI tests**. The CLI tests check credential
+handling, matching flow state, fixed-origin redirects, malformed responses and
+secret-safe diagnosis without accessing an account. The integration run includes
+the second review's fixes: preview/live isolation, photo waits, transient auth
+outages, real hourly scheduling and unload during credential maintenance.
+Ruff lint and formatting checks pass. The independent re-review accepted all
+five main fixes; the subsequent expected-error logging adjustment also passes
+its regression test. See `JUDGE_REVIEW.md` for review scope and limitations;
+this candidate has not yet been installed on the physical door-entry system.
+
 Run with `python -m pytest tests` in a virtual environment with
-`requirements_test.txt`. 266 tests, about 60 seconds, on each of the three
-versions above (each in its own virtual environment with the matching
-`pytest-homeassistant`).
+`requirements_test.txt`. The initial reviewed suite had 266 tests and ran in
+about 60 seconds on HA 2026.12.2. Historical compatibility results are listed
+separately; they do not imply every later change was retested on every version.
 
 | File | What it covers |
 | --- | --- |
@@ -34,9 +66,9 @@ nothing ever leaves the loopback interface.
 
 | Version | Result |
 | --- | --- |
-| 2026.11.0 | All 266 tests pass. The code runs on it, but it is not offered the install (see below). |
-| 2026.12.0 | All 266 tests pass. The minimum in `hacs.json`. |
-| 2026.12.2 | All 266 tests pass. The version the suite is developed against. |
+| 2026.11.0 | Historical compatibility run: 263 tests passed before the review fixes. Not offered for install (see below). |
+| 2026.12.0 | Historical compatibility run: 263 tests passed before the review fixes. The minimum in `hacs.json`. |
+| 2026.12.2 | 266 tests passed after the initial review fixes. The version the suite is developed against. |
 
 2026.11 was not chosen as the minimum although the code runs on it: Home
 Assistant 2026.11 pins `av==19.0.0` for its video, a version that was **yanked
@@ -93,7 +125,7 @@ Run where they will run: on GitHub, with the workflows of the repository.
 | **The tests** on GitHub's Linux runner | Pass, including the installation of `libturbojpeg` the camera platform needs. |
 | GitHub's licence detection (licensee) | The MIT text must be the licence and nothing else: the note that ended the file, inherited from the add-on, is removed. To be confirmed on `main`. |
 
-## The checks against the real BTicino service
+## Initial checks against the real BTicino service
 
 Everything was kept to what a browser does on the public login page. No account,
 no password, no hardware.
@@ -105,13 +137,10 @@ no password, no hardware.
 | The redirect URIs registered for the app: `http://localhost` and `my.home-assistant.io` are refused with `AADB2C90006` | 2026-12-10 |
 | The certificate of the SIP service, signed by the private Legrand root | 2026-12-10 |
 
-## What is NOT tested
+## Remaining hardware testing gaps
 
-- **No real ring, no real video, no real opening.** The behaviour is ported
-  from the add-on and the library and verified against fakes that speak their
-  protocol; a physical door entry system may still differ.
-- **No real login.** The exchange of the authorization code for tokens is
-  tested against a fake of the service; no BTicino account was ever logged in.
+- All call classifications and recovery after a controlled network outage:
+  still pending despite the successful checks on the maintainer's kit.
 - The guided login was never finished by a real browser against the real site
   (the flow stops at the page).
 - The behaviour on a second camera (`camera_index` 2 to 4): the option exists,
@@ -123,6 +152,6 @@ no password, no hardware.
 
 ## The first experimental release
 
-Until a door entry system says otherwise, this project is a port verified by
-simulation. The release notes should say so, and the first release should be
-marked as a **pre-release**.
+The first release was simulation-tested. Subsequent owner checks provide
+initial physical verification, not broad compatibility or long-run coverage.
+Keep releases experimental until the remaining hardware gaps are addressed.

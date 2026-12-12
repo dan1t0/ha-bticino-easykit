@@ -19,3 +19,7 @@ venv/
 .pytest_cache/
 .ruff_cache/
 .hass/
+# Local installation bundles; never release scratch diagnostic archives.
+/bticino-*.zip
+# The only publishable dotenv file contains placeholders, not credentials.
+!tools/.env.example
