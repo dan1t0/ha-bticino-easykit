@@ -342,7 +342,7 @@ async def test_certificate_is_renewed_a_month_before_it_expires(
     assert 0 < (when - datetime.now(UTC)).total_seconds() <= 6
     assert action == hub._async_certificate_due
     hub._async_certificate_due(datetime.now(UTC))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.data[CONF_CLIENT_CERTIFICATE] == new_cert
     assert entry.data[CONF_PRIVATE_KEY] == new_key
     assert hub.certificate_expires_at > datetime.now(UTC) + timedelta(days=300)
@@ -376,7 +376,7 @@ async def test_a_renewal_that_fails_is_retried_a_week_later(
     await registered(sip_patch)
     hub = entry.runtime_data
     hub._async_certificate_due(datetime.now(UTC))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.data[CONF_CLIENT_CERTIFICATE] == old_cert  # unchanged
     assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert hub.connected
@@ -413,7 +413,7 @@ async def test_a_certificate_for_another_key_is_refused(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await registered(sip_patch)
     entry.runtime_data._async_certificate_due(datetime.now(UTC))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.data[CONF_CLIENT_CERTIFICATE] == old_cert
     assert entry.runtime_data.connected
     await hass.config_entries.async_unload(entry.entry_id)
