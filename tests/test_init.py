@@ -27,7 +27,7 @@ from custom_components.bticino_easykit.coordinator import (
     MAINTENANCE_INTERVAL,
     CallRecord,
 )
-from custom_components.bticino_easykit.protocol import Token
+from custom_components.bticino_easykit.protocol import Token, build_csr_der
 from custom_components.bticino_easykit.protocol.auth import TOKEN_URL
 from custom_components.bticino_easykit.protocol.const import API_BASE_URL
 from tests.conftest import (
@@ -312,8 +312,8 @@ async def test_certificate_is_renewed_a_month_before_it_expires(
     new_cert, new_key = make_certificate(days=365)
     # The service answers with the certificate it made for the key we send.
     monkeypatch.setattr(
-        "custom_components.bticino_easykit.coordinator.generate_private_key_pem",
-        lambda: new_key,
+        "custom_components.bticino_easykit.coordinator.generate_key_and_csr",
+        lambda **kwargs: (new_key, build_csr_der(new_key, **kwargs)),
     )
     aioclient_mock.get(
         f"{API_BASE_URL}/servicecatalog/api/v3.0/plants/{PLANT_ID}",

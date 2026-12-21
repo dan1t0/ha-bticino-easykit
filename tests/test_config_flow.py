@@ -46,7 +46,7 @@ from custom_components.bticino_easykit.login import (
     DATA_GUIDED_LOGIN,
     GuidedLoginManager,
 )
-from custom_components.bticino_easykit.protocol import BticinoApiClient
+from custom_components.bticino_easykit.protocol import BticinoApiClient, build_csr_der
 from custom_components.bticino_easykit.protocol.auth import TOKEN_URL
 from custom_components.bticino_easykit.protocol.const import API_BASE_URL
 from tests.conftest import (
@@ -120,8 +120,11 @@ class FakeBticino:
         self.cert_pem, self.key_pem = make_certificate(days=365)
         # The service "signs" exactly the key the flow generates.
         monkeypatch.setattr(
-            "custom_components.bticino_easykit.config_flow.generate_private_key_pem",
-            lambda: self.key_pem,
+            "custom_components.bticino_easykit.config_flow.generate_key_and_csr",
+            lambda **kwargs: (
+                self.key_pem,
+                build_csr_der(self.key_pem, **kwargs),
+            ),
         )
         # What was sent to the service, by path (the HTTP mock keeps only data=).
         self.bodies: dict[str, list[dict[str, Any]]] = {}

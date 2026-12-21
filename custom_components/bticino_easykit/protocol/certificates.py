@@ -150,6 +150,27 @@ def build_csr_der(
     )
 
 
+def generate_key_and_csr(
+    *,
+    device_id: str,
+    owner_email: str,
+    sip_uri: str,
+) -> tuple[str, bytes]:
+    """Generate a private key and its CSR in one go.
+
+    Both steps are CPU-bound crypto, so callers on an event loop should run
+    this in an executor. Returns the PKCS#8 PEM key and the DER CSR.
+    """
+    key_pem = generate_private_key_pem()
+    csr = build_csr_der(
+        key_pem,
+        device_id=device_id,
+        owner_email=owner_email,
+        sip_uri=sip_uri,
+    )
+    return key_pem, csr
+
+
 def csr_to_base64(csr_der: bytes) -> str:
     """Return the CSR as the base64 string the API expects (no line breaks)."""
     return base64.b64encode(csr_der).decode("ascii")

@@ -18,6 +18,7 @@ from .certificates import (
     certificate_expiry,
     certificate_matches_key,
     certificate_pem,
+    generate_key_and_csr,
     generate_private_key_pem,
 )
 from .controls import SipControls
@@ -75,6 +76,7 @@ __all__ = [
     "certificate_pem",
     "decode_keyframe",
     "derive_session_keys",
+    "generate_key_and_csr",
     "generate_private_key_pem",
     "parse_sdp",
     "parse_sip_message",

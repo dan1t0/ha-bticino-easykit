@@ -12,6 +12,7 @@ library's ``BticinoRegisterDevice`` (MIT, Simone Di Maio / Gapman1980):
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import partial
 from typing import Any
 
 from cryptography import x509
@@ -65,11 +66,10 @@ from .protocol import (
     BticinoAuth,
     BticinoError,
     Token,
-    build_csr_der,
     build_provision_payload,
     certificate_matches_key,
     certificate_pem,
-    generate_private_key_pem,
+    generate_key_and_csr,
 )
 from .protocol.api import check_id, generate_sip_client_id
 from .protocol.auth import (
@@ -532,12 +532,13 @@ class BticinoConfigFlow(ConfigFlow, domain=DOMAIN):
         if not isinstance(owner_id, str) or not owner_id:
             raise BticinoApiError("The plant has no owner id")
 
-        key_pem = generate_private_key_pem()
-        csr = build_csr_der(
-            key_pem,
-            device_id=sip_client_id,
-            owner_email=str(plant_info.get("ownerEmail") or ""),
-            sip_uri=f"sip:{owner_id}_{sip_client_id}@{gateway_id}.bs.iotleg.com",
+        key_pem, csr = await self.hass.async_add_executor_job(
+            partial(
+                generate_key_and_csr,
+                device_id=sip_client_id,
+                owner_email=str(plant_info.get("ownerEmail") or ""),
+                sip_uri=f"sip:{owner_id}_{sip_client_id}@{gateway_id}.bs.iotleg.com",
+            )
         )
         cert_pem = certificate_pem(
             await api.async_provision_certificate(
@@ -552,7 +553,9 @@ class BticinoConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
             )
         )
-        if not certificate_matches_key(cert_pem, key_pem):
+        if not await self.hass.async_add_executor_job(
+            certificate_matches_key, cert_pem, key_pem
+        ):
             raise BticinoApiError("The issued certificate does not match the key")
 
         panel = next(

@@ -18,6 +18,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 import time
 from typing import Any
 
@@ -105,13 +106,12 @@ from .protocol import (
     SipListenerCallbacks,
     Token,
     VideoController,
-    build_csr_der,
     build_provision_payload,
     certificate_expiry,
     certificate_matches_key,
     certificate_pem,
     const as protocol_const,
-    generate_private_key_pem,
+    generate_key_and_csr,
     pyav_available,
 )
 from .protocol.auth import REFRESH_SKEW
@@ -671,13 +671,14 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
         owner_email = plant.get("ownerEmail")
         if not isinstance(owner_id, str) or not owner_id:
             raise BticinoApiError("The plant has no owner id")
-        key_pem = generate_private_key_pem()
         sip_uri = f"sip:{owner_id}_{self.sip_client_id}@{self.gateway_id}.bs.iotleg.com"
-        csr = build_csr_der(
-            key_pem,
-            device_id=self.sip_client_id,
-            owner_email=str(owner_email or ""),
-            sip_uri=sip_uri,
+        key_pem, csr = await self.hass.async_add_executor_job(
+            partial(
+                generate_key_and_csr,
+                device_id=self.sip_client_id,
+                owner_email=str(owner_email or ""),
+                sip_uri=sip_uri,
+            )
         )
         payload = build_provision_payload(
             csr,
@@ -689,7 +690,9 @@ class BticinoHub(DataUpdateCoordinator[dict[str, Any]]):
             country=plant.get("country"),
         )
         cert_pem = certificate_pem(await self.api.async_provision_certificate(payload))
-        if not certificate_matches_key(cert_pem, key_pem):
+        if not await self.hass.async_add_executor_job(
+            certificate_matches_key, cert_pem, key_pem
+        ):
             raise BticinoApiError("The issued certificate does not match the new key")
         return cert_pem, key_pem
 
