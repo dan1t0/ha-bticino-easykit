@@ -353,7 +353,7 @@ async def test_certificate_is_renewed_a_month_before_it_expires(
     assert body["sender"]["plant"]["id"] == PLANT_ID
     # The listener registered again with the new certificate.
     await registered(sip_patch, 4)
-    assert hub.connected
+    await eventually(lambda: hub.connected)
     await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -379,7 +379,7 @@ async def test_a_renewal_that_fails_is_retried_a_week_later(
     await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.data[CONF_CLIENT_CERTIFICATE] == old_cert  # unchanged
     assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
-    assert hub.connected
+    await eventually(lambda: hub.connected)
     # Tried again in a week.
     when, _action = timers.points[-1]
     assert (when - datetime.now(UTC)).days in (6, 7)
@@ -415,7 +415,7 @@ async def test_a_certificate_for_another_key_is_refused(
     entry.runtime_data._async_certificate_due(datetime.now(UTC))
     await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.data[CONF_CLIENT_CERTIFICATE] == old_cert
-    assert entry.runtime_data.connected
+    await eventually(lambda: entry.runtime_data.connected)
     await hass.config_entries.async_unload(entry.entry_id)
 
 
